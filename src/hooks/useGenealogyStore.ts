@@ -1389,10 +1389,7 @@ export function useGenealogyStore() {
   // (lệnh 021: email lấy từ VITE_ADMIN_EMAIL / VITE_MEMBER_EMAIL).
   const loginWithPassword = useCallback(
     async (password: string, asAdmin = false): Promise<UserRole | null> => {
-      if (!supabase) {
-        showToast('CHẨN ĐOÁN: app chưa kết nối Supabase (thiếu VITE_SUPABASE_URL hoặc VITE_SUPABASE_ANON_KEY trong bản build).', 'error');
-        return null;
-      }
+      if (!supabase) return null;
       const email = loginEmailFor(asAdmin);
       if (!email) {
         showToast(
@@ -1405,14 +1402,10 @@ export function useGenealogyStore() {
         email,
         password: password.trim(),
       });
-      if (error || !data.user) {
-        showToast(`CHẨN ĐOÁN: ${error?.message ?? 'không có user'} (mã ${error?.status ?? '?'}) - email dùng: ${email}`, 'error');
-        return null;
-      }
+      if (error || !data.user) return null;
       const r = data.user.app_metadata?.role;
       const role: UserRole | null = r === 'admin' || r === 'member' ? r : null;
       if (!role || (asAdmin && role !== 'admin')) {
-        showToast(`CHẨN ĐOÁN: đăng nhập được nhưng tài khoản ${email} có role="${String(r)}" (cần ${asAdmin ? 'admin' : 'admin hoặc member'}).`, 'error');
         await supabase.auth.signOut();
         return null;
       }
