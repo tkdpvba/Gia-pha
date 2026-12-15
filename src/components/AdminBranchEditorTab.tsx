@@ -542,6 +542,102 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     }
   };
 
+  // Thêm cụ phía trên người đang là gốc (đời 1): tạo cụ mới làm đời 1, nối
+  // gốc cũ làm con, đẩy cả nhánh bên dưới (kể cả vợ/dâu) xuống thêm 1 đời.
+  const handleAddAncestorAbove = async () => {
+    if (!guardChangeContext()) return;
+    const roots = members
+      .filter((m) => m.vai_tro === 'xuat_dinh' && !m.id_bo)
+      .sort((a, b) => a.doi - b.doi || a.id.localeCompare(b.id));
+    if (roots.length === 0) {
+      alert('Chưa có người gốc nào để thêm cụ phía trên.');
+      return;
+    }
+    let root = roots[0];
+    if (roots.length > 1) {
+      const list = roots.map((r, i) => `${i + 1}. ${r.ho_ten} (Đời ${r.doi})`).join('\n');
+      const pick = window.prompt(
+        `Có ${roots.length} người đang là gốc. Nhập số thứ tự người muốn thêm cụ phía trên:\n${list}`,
+        '1',
+      );
+      if (pick === null) return;
+      const idx = parseInt(pick, 10) - 1;
+      if (Number.isNaN(idx) || idx < 0 || idx >= roots.length) {
+        alert('Số thứ tự không hợp lệ.');
+        return;
+      }
+      root = roots[idx];
+    }
+    const name = window.prompt(
+      `Nhập họ tên cụ (bố của ${root.ho_ten}).\nChưa biết tên thì để "Cụ chưa rõ tên", sau này sửa lại.`,
+      'Cụ chưa rõ tên',
+    );
+    if (name === null) return;
+    const hoTen = name.trim();
+    if (!hoTen) {
+      alert('Họ tên không được để trống.');
+      return;
+    }
+
+    // Thu thập toàn bộ nhánh của gốc: con cháu theo id_bo + vợ/dâu theo id_chong.
+    const subtree = new Set<string>([root.id]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const m of members) {
+        if (subtree.has(m.id)) continue;
+        const underFather = m.vai_tro !== 'vo_dau' && m.id_bo && subtree.has(m.id_bo);
+        const wifeOf = m.vai_tro === 'vo_dau' && m.id_chong && subtree.has(m.id_chong);
+        if (underFather || wifeOf) {
+          subtree.add(m.id);
+          grew = true;
+        }
+      }
+    }
+
+    const newId = generateNextMemberId(1, 'xuat_dinh');
+    const ancestor: Member = {
+      id: newId,
+      ho_ten: hoTen,
+      vai_tro: 'xuat_dinh',
+      gioi_tinh: 'Nam',
+      doi: root.doi,
+      id_bo: '',
+      id_chong: '',
+      thu_tu: 1,
+      trang_thai: 'da_mat',
+      nam_sinh: '',
+      ngay_mat: '',
+      ngay_gio_am: '',
+      thong_tin_chong: '',
+      nghe_nghiep: '',
+      noi_cong_tac: '',
+      hoc_vi: '',
+      hoc_ham: '',
+      giai_thuong: '',
+      so_dien_thoai: '',
+      dia_chi: '',
+      ghi_chu: '',
+      chua_xac_minh: true,
+      id_me: '',
+      xac_nhan: 'chua',
+      xac_nhan_boi: '',
+      xac_nhan_luc: null,
+      version: 1,
+    };
+    const shifted: Member[] = members
+      .filter((m) => subtree.has(m.id))
+      .map((m) =>
+        m.id === root.id
+          ? { ...m, doi: m.doi + 1, id_bo: newId, id_me: '', thu_tu: 1 }
+          : { ...m, doi: m.doi + 1 },
+      );
+    await requestCompare(
+      [ancestor, ...shifted],
+      `⬆️ Thêm cụ ${hoTen} làm bố của ${root.ho_ten} (đẩy ${shifted.length} người xuống 1 đời)`,
+    );
+  };
+
   const jumpToWarningOnTree = (w: DataWarning) => {
     setSubMode('VISUAL_TREE');
     setFocusRequest({ memberId: w.memberId, nonce: Date.now() });
@@ -709,6 +805,15 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
             className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" /> Thêm người
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleAddAncestorAbove()}
+            className="px-2.5 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+            title="Thêm cụ (bố) phía trên người đang là gốc; cả nhánh tự xuống 1 đời"
+          >
+            ⬆️ Thêm đời trên
           </button>
 
           <div className="flex rounded-lg bg-stone-200 p-0.5">
