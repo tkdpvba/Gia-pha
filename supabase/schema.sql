@@ -1059,9 +1059,9 @@ begin
 
     -- R2/R3: chồng (vợ) hoặc bố (con). Tra người tham chiếu trong đợt
     -- ghi trước (nhập CSV thêm cả bố lẫn con), không có mới tra bảng.
-    if v_rule is null and v_vai_tro = 'vo_dau' then
+    if v_rule is null and v_vai_tro in ('vo_dau', 'con_re') then
       if v_id_chong = '' then
-        v_rule := 'R2'; v_msg := 'Vợ/con dâu chưa gắn id_chong.';
+        v_rule := 'R2'; v_msg := case when v_vai_tro = 'con_re' then 'Con rể chưa gắn id_chong (vợ).' else 'Vợ/con dâu chưa gắn id_chong.' end;
       else
         select e.value ->> 'vai_tro', nullif(e.value ->> 'doi', '')::integer
           into ref_vai_tro, ref_doi
@@ -1073,10 +1073,14 @@ begin
         end if;
         if ref_vai_tro is null then
           v_rule := 'R2'; v_msg := 'id_chong "' || v_id_chong || '" không tồn tại.';
-        elsif ref_vai_tro <> 'xuat_dinh' then
-          v_rule := 'R2'; v_msg := 'Chồng "' || v_id_chong || '" không phải xuat_dinh.';
+        elsif (v_vai_tro = 'con_re' and ref_vai_tro <> 'con_gai')
+           or (v_vai_tro <> 'con_re' and ref_vai_tro <> 'xuat_dinh') then
+          v_rule := 'R2';
+          v_msg := case when v_vai_tro = 'con_re'
+            then 'Vợ "' || v_id_chong || '" của con rể không phải con_gai.'
+            else 'Chồng "' || v_id_chong || '" không phải xuat_dinh.' end;
         elsif ref_doi <> v_doi then
-          v_rule := 'R3'; v_msg := 'Đời vợ (' || v_doi || ') lệch đời chồng (' || ref_doi || ').';
+          v_rule := 'R3'; v_msg := 'Đời vợ/chồng (' || v_doi || ') lệch đời người gắn vào (' || ref_doi || ').';
         end if;
       end if;
     elsif v_rule is null and v_doi > 1 then
@@ -1093,8 +1097,8 @@ begin
         end if;
         if ref_vai_tro is null then
           v_rule := 'R2'; v_msg := 'id_bo "' || v_id_bo || '" không tồn tại.';
-        elsif ref_vai_tro = 'vo_dau' then
-          v_rule := 'R2'; v_msg := 'Bố "' || v_id_bo || '" là vo_dau, sai vai trò.';
+        elsif ref_vai_tro in ('vo_dau', 'con_re') then
+          v_rule := 'R2'; v_msg := 'Bố "' || v_id_bo || '" là ' || ref_vai_tro || ', sai vai trò.';
         elsif ref_doi <> v_doi - 1 then
           -- bố con_gai = nối theo mẹ (HỢI-HOA): hợp lệ, vẫn kiểm đời.
           v_rule := 'R3';

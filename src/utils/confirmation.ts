@@ -17,6 +17,7 @@ import type {
   PendingRequest,
   XacNhanStatus,
 } from '../types/genealogy';
+import { isSpouseRole } from '../types/genealogy';
 
 /** Chuẩn hóa tên tự khai để đếm "2 người khác nhau" (bỏ khoảng trắng thừa, không phân biệt hoa/thường). */
 export function normalizeConfirmerName(name: string): string {
@@ -135,7 +136,7 @@ export function descendantIds(
   }
   if (includeWives) {
     for (const m of members) {
-      if (m.vai_tro === 'vo_dau' && m.id_chong && ids.has(m.id_chong)) ids.add(m.id);
+      if (isSpouseRole(m.vai_tro) && m.id_chong && ids.has(m.id_chong)) ids.add(m.id);
     }
   }
   return ids;
@@ -176,11 +177,11 @@ export interface BranchProgress {
  */
 export function branchProgress(members: Member[]): BranchProgress {
   const doi2Heads = members
-    .filter((m) => m.doi === 2 && m.vai_tro !== 'vo_dau')
+    .filter((m) => m.doi === 2 && !isSpouseRole(m.vai_tro))
     .sort((a, b) => a.thu_tu - b.thu_tu);
   const headDoi = doi2Heads.length >= 3 ? 2 : 3;
   const heads = members
-    .filter((m) => m.doi === headDoi && m.vai_tro !== 'vo_dau')
+    .filter((m) => m.doi === headDoi && !isSpouseRole(m.vai_tro))
     .sort((a, b) => a.thu_tu - b.thu_tu || a.ho_ten.localeCompare(b.ho_ten, 'vi'));
   const byId = new Map(members.map((m) => [m.id, m]));
   const branches: BranchHead[] = heads.map((head) => {

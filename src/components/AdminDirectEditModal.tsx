@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Save, Trash2, X } from 'lucide-react';
-import { CSV_COLUMNS, FIELD_LABELS, Member } from '../types/genealogy';
+import { CSV_COLUMNS, FIELD_LABELS, Member, isSpouseRole } from '../types/genealogy';
 import { ChangeContextFields } from './ChangeContextFields';
 import { canSaveWithChangeContext } from '../utils/changeLog';
 import { newBlockingIssues } from '../utils/dataRules.mjs';
@@ -58,7 +58,11 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
     .sort((a, b) => a.doi - b.doi || a.ho_ten.localeCompare(b.ho_ten, 'vi'));
   // Ứng viên Bố gồm cả mẹ con_gai (nối theo mẹ, vd con nối theo mẹ).
   const fatherCandidates = allMembers
-    .filter((m) => m.vai_tro !== 'vo_dau' && m.id !== draft.id)
+    .filter((m) => !isSpouseRole(m.vai_tro) && m.id !== draft.id)
+    .sort((a, b) => a.doi - b.doi || a.ho_ten.localeCompare(b.ho_ten, 'vi'));
+  // Ứng viên Vợ của con rể: các con gái trong họ.
+  const conGaiCandidates = allMembers
+    .filter((m) => m.vai_tro === 'con_gai' && m.id !== draft.id)
     .sort((a, b) => a.doi - b.doi || a.ho_ten.localeCompare(b.ho_ten, 'vi'));
   // Ứng viên Mẹ: các vợ của bố hiện tại; nối theo mẹ thì chính mẹ con_gai đó.
   const draftFather = draft.id_bo ? allMembers.find((m) => m.id === draft.id_bo) : undefined;
@@ -160,10 +164,11 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                             ? {
                                 ...prev,
                                 vai_tro: vt,
-                                gioi_tinh: vt === 'xuat_dinh' ? 'Nam' : 'Nu',
-                                id_bo: vt === 'vo_dau' ? '' : prev.id_bo,
-                                id_chong: vt === 'vo_dau' ? prev.id_chong : '',
-                                id_me: vt === 'vo_dau' ? '' : prev.id_me,
+                                gioi_tinh: vt === 'xuat_dinh' || vt === 'con_re' ? 'Nam' : 'Nu',
+                                id_bo: isSpouseRole(vt) ? '' : prev.id_bo,
+                                // Đổi giữa vợ/dâu và con rể thì phải chọn lại người gắn vào.
+                                id_chong: isSpouseRole(vt) && prev.vai_tro === vt ? prev.id_chong : '',
+                                id_me: isSpouseRole(vt) ? '' : prev.id_me,
                               }
                             : prev
                         );
@@ -173,6 +178,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       <option value="xuat_dinh">xuat_dinh (Đỏ - Đàn ông suất đinh)</option>
                       <option value="vo_dau">vo_dau (Đen - Vợ / Con dâu)</option>
                       <option value="con_gai">con_gai (Xanh - Con gái)</option>
+                      <option value="con_re">con_re (Tím - Con rể, chồng của con gái)</option>
                     </select>
                   </div>
                 );
@@ -226,7 +232,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                     <label className="block font-bold text-stone-700 mb-1">{label}</label>
                     <select
                       value={draft.id_me}
-                      disabled={draft.vai_tro === 'vo_dau'}
+                      disabled={isSpouseRole(draft.vai_tro)}
                       onChange={(e) =>
                         setDraft((prev) => (prev ? { ...prev, id_me: e.target.value } : prev))
                       }
@@ -245,8 +251,8 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       ))}
                     </select>
                     <p className="mt-1 text-stone-500">
-                      {draft.vai_tro === 'vo_dau'
-                        ? 'Vợ/con dâu không ghi mẹ (để trống).'
+                      {isSpouseRole(draft.vai_tro)
+                        ? 'Vợ/con dâu/con rể không ghi mẹ (để trống).'
                         : motherCandidates.length === 0
                           ? 'Bố chưa có vợ trong dữ liệu nên chưa chọn được mẹ.'
                           : 'Chọn trong các vợ của bố; bố nhiều vợ cần chọn đúng mẹ.'}
@@ -256,10 +262,17 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
               }
 
               if (col === 'id_bo' || col === 'id_chong') {
-                const candidates = col === 'id_bo' ? fatherCandidates : xuatDinhCandidates;
+                const candidates =
+                  col === 'id_bo'
+                    ? fatherCandidates
+                    : draft.vai_tro === 'con_re'
+                      ? conGaiCandidates
+                      : xuatDinhCandidates;
+                const fieldLabel =
+                  col === 'id_chong' && draft.vai_tro === 'con_re' ? 'Vợ (con gái trong họ)' : label;
                 return (
                   <div key={col}>
-                    <label className="block font-bold text-stone-700 mb-1">{label}</label>
+                    <label className="block font-bold text-stone-700 mb-1">{fieldLabel}</label>
                     <select
                       value={draft[col]}
                       onChange={(e) => {
@@ -271,7 +284,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                           if (refMember) {
                             next.doi = col === 'id_bo' ? refMember.doi + 1 : refMember.doi;
                           }
-                          if (col === 'id_bo' && prev.vai_tro !== 'vo_dau') {
+                          if (col === 'id_bo' && !isSpouseRole(prev.vai_tro)) {
                             // Đổi bố thì gán lại mẹ: nối theo mẹ -> chính mẹ;
                             // bố đúng 1 vợ -> vợ đó; nhiều vợ/chưa có vợ -> trống
                             // (trừ khi mẹ hiện tại vẫn là vợ của bố mới).

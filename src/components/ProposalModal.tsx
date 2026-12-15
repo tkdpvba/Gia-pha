@@ -136,15 +136,15 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     } else if (initialMode === 'add_spouse') {
       setReqType('THEM_NGUOI');
       const existingWives = allMembers.filter(
-        (m) => m.vai_tro === 'vo_dau' && m.id_chong === targetMember.id
+        (m) => (m.vai_tro === 'vo_dau' || m.vai_tro === 'con_re') && m.id_chong === targetMember.id
       );
       const nextWifeOrder =
         existingWives.length > 0 ? Math.max(...existingWives.map((w) => w.thu_tu)) + 1 : 1;
       setDraft({
-        id: generateNextMemberId(targetMember.doi, 'vo_dau', targetMember.id),
+        id: generateNextMemberId(targetMember.doi, targetMember.vai_tro === 'con_gai' ? 'con_re' : 'vo_dau', targetMember.id),
         ho_ten: '',
-        vai_tro: 'vo_dau',
-        gioi_tinh: 'Nu',
+        vai_tro: targetMember.vai_tro === 'con_gai' ? 'con_re' : 'vo_dau',
+        gioi_tinh: targetMember.vai_tro === 'con_gai' ? 'Nam' : 'Nu',
         doi: targetMember.doi,
         id_bo: '',
         id_chong: targetMember.id,
@@ -161,7 +161,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
         giai_thuong: '',
         so_dien_thoai: '',
         dia_chi: '',
-        ghi_chu: `Vợ của ${targetMember.ho_ten}`,
+        ghi_chu: targetMember.vai_tro === 'con_gai' ? `Chồng của ${targetMember.ho_ten}` : `Vợ của ${targetMember.ho_ten}`,
       });
     } else {
       setReqType('CAP_NHAT_MOI');
@@ -267,15 +267,15 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     } else if (nextMode === 'add_spouse') {
       setReqType('THEM_NGUOI');
       const existingWives = allMembers.filter(
-        (m) => m.vai_tro === 'vo_dau' && m.id_chong === targetMember.id
+        (m) => (m.vai_tro === 'vo_dau' || m.vai_tro === 'con_re') && m.id_chong === targetMember.id
       );
       const nextWifeOrder =
         existingWives.length > 0 ? Math.max(...existingWives.map((w) => w.thu_tu)) + 1 : 1;
       setDraft({
-        id: generateNextMemberId(targetMember.doi, 'vo_dau', targetMember.id),
+        id: generateNextMemberId(targetMember.doi, targetMember.vai_tro === 'con_gai' ? 'con_re' : 'vo_dau', targetMember.id),
         ho_ten: '',
-        vai_tro: 'vo_dau',
-        gioi_tinh: 'Nu',
+        vai_tro: targetMember.vai_tro === 'con_gai' ? 'con_re' : 'vo_dau',
+        gioi_tinh: targetMember.vai_tro === 'con_gai' ? 'Nam' : 'Nu',
         doi: targetMember.doi,
         id_bo: '',
         id_chong: targetMember.id,
@@ -292,7 +292,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
         giai_thuong: '',
         so_dien_thoai: '',
         dia_chi: '',
-        ghi_chu: `Vợ của ${targetMember.ho_ten}`,
+        ghi_chu: targetMember.vai_tro === 'con_gai' ? `Chồng của ${targetMember.ho_ten}` : `Vợ của ${targetMember.ho_ten}`,
       });
     } else {
       setReqType('CAP_NHAT_MOI');

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Printer, Download, Search, BookOpen, Image as ImageIcon } from 'lucide-react';
 import type { AppSettings, Member } from '../types/genealogy';
+import { isSpouseRole } from '../types/genealogy';
 import { checkStatsConsistency, computeDataStats } from '../utils/dataRules.mjs';
 import { supabase } from '../lib/supabase';
 import { FinalExportSection, type FinalExportReason } from './FinalExportSection';
@@ -107,7 +108,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
   const branchRoots = useMemo(() => {
     const hasKids = new Set(members.filter((m) => m.id_bo).map((m) => m.id_bo));
     return members
-      .filter((m) => m.vai_tro !== 'vo_dau' && hasKids.has(m.id))
+      .filter((m) => !isSpouseRole(m.vai_tro) && hasKids.has(m.id))
       .sort((a, b) => a.doi - b.doi || a.thu_tu - b.thu_tu);
   }, [members]);
 

@@ -90,10 +90,18 @@ export function parseCSVToMembers(content: string): {
     seen.add(id);
     const vaiTroRaw = get('vai_tro');
     const vai_tro: VaiTro =
-      vaiTroRaw === 'vo_dau' ? 'vo_dau' : vaiTroRaw === 'con_gai' ? 'con_gai' : 'xuat_dinh';
+      vaiTroRaw === 'vo_dau'
+        ? 'vo_dau'
+        : vaiTroRaw === 'con_gai'
+          ? 'con_gai'
+          : vaiTroRaw === 'con_re'
+            ? 'con_re'
+            : 'xuat_dinh';
     const gioiTinhRaw = get('gioi_tinh');
     const gioi_tinh: GioiTinh =
-      gioiTinhRaw === 'Nu' || vai_tro !== 'xuat_dinh'
+      vai_tro === 'con_re'
+        ? 'Nam'
+        : gioiTinhRaw === 'Nu' || vai_tro !== 'xuat_dinh'
         ? gioiTinhRaw === 'Nam'
           ? 'Nam'
           : 'Nu'

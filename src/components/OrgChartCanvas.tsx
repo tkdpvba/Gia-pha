@@ -15,7 +15,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { Member } from '../types/genealogy';
+import { Member, isSpouseRole } from '../types/genealogy';
 import {
   computeEldestSonIds,
   getPersonSymbols,
@@ -586,7 +586,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           <Link2 className="w-4 h-4 text-amber-300 shrink-0" />
           <span className="truncate">
             Đang chọn nhánh nối cho <strong>{connectingSource.ho_ten}</strong> (
-            {connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ Chồng màu Đỏ' : 'chạm vào thẻ Bố màu Đỏ'})
+            {connectingSource.vai_tro === 'con_re' ? 'chạm vào thẻ Vợ (con gái) màu Xanh' : connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ Chồng màu Đỏ' : 'chạm vào thẻ Bố màu Đỏ'})
           </span>
           <button
             type="button"
@@ -643,7 +643,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
                     <div className="font-bold text-stone-900">{u.ho_ten}</div>
                     <div className="text-[10px] text-stone-500">
                       Đời {u.doi} •{' '}
-                      {u.vai_tro === 'vo_dau' ? 'Vợ/Dâu chưa rõ chồng' : 'Chưa nối bố/mẹ'}
+                      {u.vai_tro === 'con_re' ? 'Con rể chưa rõ vợ' : u.vai_tro === 'vo_dau' ? 'Vợ/Dâu chưa rõ chồng' : 'Chưa nối bố/mẹ'}
                     </div>
                   </div>
                   {editableMode && onStartConnect && (
@@ -832,7 +832,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
                 if (
                   editableMode &&
                   connectingSource &&
-                  member.vai_tro === 'xuat_dinh' &&
+                  member.vai_tro === (connectingSource.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh') &&
                   connectingSource.id !== member.id &&
                   onCompleteConnectToTarget
                 ) {
@@ -965,7 +965,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     const canReceiveConnection =
       editableMode &&
       Boolean(connectingSource) &&
-      member.vai_tro === 'xuat_dinh' &&
+      member.vai_tro === (connectingSource?.vai_tro === 'con_re' ? 'con_gai' : 'xuat_dinh') &&
       connectingSource?.id !== member.id;
 
     // Dòng dưới tên = năm sinh – năm mất (chỉ năm, chuẩn anh chốt 11/12: ai có
@@ -1241,6 +1241,14 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 )}
                 <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1">
+                  {wife.vai_tro === 'con_re' && (
+                    <span
+                      className="px-1 rounded bg-violet-100 text-violet-800 text-[9px] font-bold shrink-0"
+                      title="Con rể (chồng của con gái trong họ)"
+                    >
+                      Rể
+                    </span>
+                  )}
                   <div
                     className="font-display font-bold leading-[1.45] whitespace-nowrap pt-px text-stone-900 flex-1 min-w-0"
                     style={{
@@ -1389,7 +1397,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   <Scissors className="w-2.5 h-2.5" />
                 </button>
               )}
-              {member.doi > 1 || member.vai_tro === 'vo_dau' ? (
+              {member.doi > 1 || isSpouseRole(member.vai_tro) ? (
                 <button
                   type="button"
                   draggable
@@ -1420,7 +1428,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 </button>
               )}
             </div>
-            {member.vai_tro !== 'vo_dau' && member.id_bo && (
+            {!isSpouseRole(member.vai_tro) && member.id_bo && (
               <div className="flex items-center gap-0.5">
                 <button
                   type="button"

@@ -374,14 +374,18 @@ export function App() {
                       ? 'bg-red-100 text-red-800'
                       : m.vai_tro === 'vo_dau'
                         ? 'bg-stone-200 text-stone-800'
-                        : 'bg-sky-100 text-sky-800'
+                        : m.vai_tro === 'con_re'
+                          ? 'bg-violet-100 text-violet-800'
+                          : 'bg-sky-100 text-sky-800'
                   }`}
                 >
                   {m.vai_tro === 'xuat_dinh'
                     ? 'Suất đinh'
                     : m.vai_tro === 'vo_dau'
                       ? 'Vợ/Dâu'
-                      : 'Con gái'}
+                      : m.vai_tro === 'con_re'
+                        ? 'Con rể'
+                        : 'Con gái'}
                 </span>
               </button>
             ))
@@ -976,7 +980,9 @@ export function App() {
                     ? 'bg-red-50 border-red-200 text-red-900 hover:bg-red-100'
                     : m.vai_tro === 'vo_dau'
                       ? 'bg-stone-100 border-stone-300 text-stone-900 hover:bg-stone-200'
-                      : 'bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100'
+                      : m.vai_tro === 'con_re'
+                        ? 'bg-violet-50 border-violet-200 text-violet-900 hover:bg-violet-100'
+                        : 'bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100'
                 }`}
               >
                 [Đ{m.doi}] {m.ho_ten}

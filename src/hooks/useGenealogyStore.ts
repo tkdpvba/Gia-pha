@@ -218,7 +218,7 @@ function normalizeMemberRow(row: any): Member {
   return {
     id: String(row.id ?? '').trim(),
     ho_ten: String(row.ho_ten ?? '').trim(),
-    vai_tro: ['xuat_dinh', 'vo_dau', 'con_gai'].includes(row.vai_tro) ? row.vai_tro : 'xuat_dinh',
+    vai_tro: ['xuat_dinh', 'vo_dau', 'con_gai', 'con_re'].includes(row.vai_tro) ? row.vai_tro : 'xuat_dinh',
     gioi_tinh: row.gioi_tinh === 'Nu' ? 'Nu' : 'Nam',
     doi: Math.max(1, Number(row.doi) || 1),
     id_bo: String(row.id_bo ?? '').trim(),
@@ -2299,10 +2299,15 @@ export function useGenealogyStore() {
         while (existingIds.has(`${husbandId}_V${idx}`)) idx++;
         return `${husbandId}_V${idx}`;
       }
+      if (vaiTro === 'con_re' && husbandId) {
+        let idx = 1;
+        while (existingIds.has(`${husbandId}_R${idx}`)) idx++;
+        return `${husbandId}_R${idx}`;
+      }
       let num = 1;
       const prefix = `D${doi}_`;
       for (const m of members) {
-        if (m.id.startsWith(prefix) && !m.id.includes('_V')) {
+        if (m.id.startsWith(prefix) && !m.id.includes('_V') && !m.id.includes('_R')) {
           const parsed = parseInt(m.id.slice(prefix.length), 10);
           if (!Number.isNaN(parsed) && parsed >= num) num = parsed + 1;
         }

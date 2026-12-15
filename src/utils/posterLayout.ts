@@ -5,6 +5,7 @@
 // khối dọc; khối nằm trong dải đời của nó nếu vừa, chỉ kéo xuống dải dưới
 // khi cao hơn dải, và contour của khối tính ở mọi đời mà nó chiếm.
 import type { Member } from '../types/genealogy';
+import { isSpouseRole } from '../types/genealogy';
 import { POSTER_FONTS, type PosterFontKey } from './posterFonts';
 
 export type { PosterFontKey };
@@ -107,7 +108,7 @@ export function wrapWords(text: string, fontMm: number, innerW: number, o?: Post
 
 export const isStandaloneDau = (m: Member) =>
   m.vai_tro === 'vo_dau' && !String(m.id_chong || '').trim() && Boolean(String(m.id_bo || '').trim());
-const isMain = (m: Member) => m.vai_tro !== 'vo_dau' || isStandaloneDau(m);
+const isMain = (m: Member) => !isSpouseRole(m.vai_tro) || isStandaloneDau(m);
 
 /** Dòng năm gọn cho bản in: "1892–1970" / "1892–" / "1892" (không "Sinh:"). */
 export function posterLifeText(m: Member): string {
@@ -162,7 +163,7 @@ export function buildPosterTree(members: Member[]) {
   const byId = new Map(members.map((m) => [m.id, m]));
   const wivesOf = new Map<string, Member[]>();
   for (const m of members) {
-    if (m.vai_tro === 'vo_dau' && m.id_chong && ids.has(m.id_chong)) {
+    if (isSpouseRole(m.vai_tro) && m.id_chong && ids.has(m.id_chong)) {
       const a = wivesOf.get(m.id_chong) ?? []; a.push(m); wivesOf.set(m.id_chong, a);
     }
   }
@@ -191,9 +192,9 @@ export function longestStdWord(members: Member[], o?: PosterLayoutOptions) {
   };
   for (const m of members) {
     if (m.doi < 5) continue;
-    if (m.vai_tro !== 'vo_dau' || isStandaloneDau(m))
+    if (!isSpouseRole(m.vai_tro) || isStandaloneDau(m))
       for (const w of m.ho_ten.toUpperCase().split(/\s+/)) consider(w, fontMainMm(5, o));
-    if (m.vai_tro === 'vo_dau')
+    if (isSpouseRole(m.vai_tro))
       for (const w of m.ho_ten.toUpperCase().split(/\s+/)) consider(w, fontSubMm(5, o));
     const life = posterLifeText(m);
     if (life) consider(life, fontSubMm(5, o));
@@ -861,7 +862,7 @@ export function measurePoster(members: Member[], o: PosterLayoutOptions = {}): P
   const mainByDoi: Record<number, number> = {}, wivesByDoi: Record<number, number> = {};
   for (const m of main) mainByDoi[m.doi] = (mainByDoi[m.doi] ?? 0) + 1;
   for (const m of members)
-    if (m.vai_tro === 'vo_dau' && m.id_chong) wivesByDoi[m.doi] = (wivesByDoi[m.doi] ?? 0) + 1;
+    if (isSpouseRole(m.vai_tro) && m.id_chong) wivesByDoi[m.doi] = (wivesByDoi[m.doi] ?? 0) + 1;
   const layout = layoutPoster(members, o);
   // Bảng 5 phương án (lần 3 mục 5.3): nới mục 4 đã là mặc định (khe 4mm,
   // đệm 1,5mm, làn nhãn 20mm); B gấp đời chặn nhiều nhất + khe line 20mm.

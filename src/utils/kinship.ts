@@ -280,6 +280,14 @@ export function calculateVietnameseKinship(
   if (self.id === target.id) {
     return { relation: N.self, aCallsB: N.self, bCallsA: N.self, explanation: 'Bạn đã chọn chính mình.' };
   }
+  if (self.vai_tro === 'con_re' || target.vai_tro === 'con_re') {
+    return {
+      relation: N.notConnected,
+      aCallsB: N.notConnected,
+      bCallsA: N.notConnected,
+      explanation: 'Tra cứu xưng hô chưa hỗ trợ con rể (chồng của con gái); hãy chọn người trong dòng họ.',
+    };
+  }
   const wivesOf = new Map<string, Member[]>();
   for (const m of members) {
     if (m.vai_tro === 'vo_dau' && m.id_chong) {

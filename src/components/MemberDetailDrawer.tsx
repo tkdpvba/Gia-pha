@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { X, Users, Calendar, MapPin, Phone, ShieldCheck, Cake, Heart, Info, AlertTriangle, Clock, GitBranch, Pencil, UserPlus, HeartHandshake } from 'lucide-react';
 import type { Member, MemberChange, MemberMedia, MemberStory, PendingRequest, UserRole } from '../types/genealogy';
 import { MemberMediaSections } from './MemberMediaSections';
-import { VAI_TRO_LABELS, TRANG_THAI_LABELS, XAC_NHAN_LABELS } from '../types/genealogy';
+import { VAI_TRO_LABELS, TRANG_THAI_LABELS, XAC_NHAN_LABELS, isSpouseRole } from '../types/genealogy';
 import { confirmerLabel, untickNote } from '../utils/confirmation';
 import { canRemindGio } from '../utils/gioReminder';
 import { confirmationStatusBadgeClass } from './ConfirmationPage';
@@ -221,7 +221,9 @@ export function MemberDetailDrawer({
       ? '#b91c1c'
       : member.vai_tro === 'vo_dau'
         ? '#1c1917'
-        : '#0369a1';
+        : member.vai_tro === 'con_re'
+          ? '#6d28d9'
+          : '#0369a1';
 
   return (
     <div className="fixed inset-0 z-40" onClick={onClose}>
@@ -272,7 +274,7 @@ export function MemberDetailDrawer({
               </p>
               <p className="text-base text-white/85">
                 {member.gioi_tinh === 'Nam' ? 'Nam' : 'Nữ'} • Thứ tự:{' '}
-                {member.vai_tro === 'vo_dau' ? `Vợ thứ ${member.thu_tu}` : `Con thứ ${member.thu_tu}`}
+                {member.vai_tro === 'vo_dau' ? `Vợ thứ ${member.thu_tu}` : member.vai_tro === 'con_re' ? 'Con rể (chồng của con gái)' : `Con thứ ${member.thu_tu}`}
               </p>
             </div>
           </div>
@@ -436,7 +438,7 @@ export function MemberDetailDrawer({
                 {isMotherLink && <span className="text-base text-stone-500">(nối theo mẹ)</span>}
               </div>
             )}
-            {!mother && fatherWives.length > 0 && member.vai_tro !== 'vo_dau' && (
+            {!mother && fatherWives.length > 0 && !isSpouseRole(member.vai_tro) && (
               role === 'admin' && onAssignChildMother ? (
                 <div className="flex flex-wrap items-center gap-2 py-1">
                   <span className="text-stone-500 w-14 shrink-0">Mẹ:</span>
@@ -491,7 +493,7 @@ export function MemberDetailDrawer({
                 </button>
               </div>
             )}
-            {family.children.length > 0 && member.vai_tro !== 'vo_dau' && (
+            {family.children.length > 0 && !isSpouseRole(member.vai_tro) && (
               <div className="mt-2">
                 <p className="text-stone-600">
                   Các con ({family.children.length} người, xếp trái → phải theo thứ tự):
@@ -624,7 +626,7 @@ export function MemberDetailDrawer({
                 )}
               </div>
             )}
-            {family.daughters.length > 0 && member.vai_tro !== 'vo_dau' && (
+            {family.daughters.length > 0 && !isSpouseRole(member.vai_tro) && (
               <div className="mt-2">
                 <p className="text-stone-600">Con gái ({family.daughters.length}):</p>
                 <div className="mt-1 flex flex-wrap gap-1.5">
@@ -761,7 +763,7 @@ export function MemberDetailDrawer({
             >
               <Pencil className="w-3.5 h-3.5" /> Đề xuất sửa
             </button>
-            {member.vai_tro !== 'vo_dau' && (
+            {!isSpouseRole(member.vai_tro) && (
               <button
                 type="button"
                 className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
@@ -777,6 +779,15 @@ export function MemberDetailDrawer({
                 onClick={() => onOpenProposalModal(member, 'add_spouse')}
               >
                 <HeartHandshake className="w-3.5 h-3.5" /> Thêm vợ
+              </button>
+            )}
+            {member.vai_tro === 'con_gai' && (
+              <button
+                type="button"
+                className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
+                onClick={() => onOpenProposalModal(member, 'add_spouse')}
+              >
+                <HeartHandshake className="w-3.5 h-3.5" /> Thêm con rể
               </button>
             )}
             <button

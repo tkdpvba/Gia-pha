@@ -1,4 +1,4 @@
-import { Member } from '../types/genealogy';
+import { Member, isSpouseRole, hostRoleFor } from '../types/genealogy';
 import { computeEldestSonIds, getPersonSymbols } from './genealogyRules';
 
 export const CARD_WIDTH = 204;
@@ -191,9 +191,10 @@ export function buildOrgTreeLayout(
   const primaryCandidates: Member[] = [];
 
   for (const m of members) {
-    if (m.vai_tro === 'vo_dau') {
+    if (isSpouseRole(m.vai_tro)) {
+      // Vợ/dâu gắn vào chồng suất đinh; con rể gắn vào vợ là con gái.
       const husband = m.id_chong ? byId.get(m.id_chong) : undefined;
-      if (husband && husband.vai_tro === 'xuat_dinh') {
+      if (husband && husband.vai_tro === hostRoleFor(m.vai_tro)) {
         const list = wivesByHusband.get(husband.id) ?? [];
         list.push(m);
         wivesByHusband.set(husband.id, list);
@@ -216,7 +217,7 @@ export function buildOrgTreeLayout(
     const father = m.id_bo ? byId.get(m.id_bo) : undefined;
     // Parent is usually an xuat_dinh father; a con_gai mother is also allowed
     // (documented exception: con nối theo mẹ).
-    if (father && father.vai_tro !== 'vo_dau' && father.id !== m.id) {
+    if (father && !isSpouseRole(father.vai_tro) && father.id !== m.id) {
       const list = childrenByFather.get(father.id) ?? [];
       list.push(m);
       childrenByFather.set(father.id, list);
@@ -240,7 +241,7 @@ export function buildOrgTreeLayout(
   if (focusedRootId) {
     const target = byId.get(focusedRootId);
     if (target) {
-      if (target.vai_tro === 'vo_dau' && target.id_chong && byId.get(target.id_chong)) {
+      if (isSpouseRole(target.vai_tro) && target.id_chong && byId.get(target.id_chong)) {
         activeRoots = [byId.get(target.id_chong)!];
       } else {
         activeRoots = [target];
@@ -612,7 +613,7 @@ export function expandAncestorsOf(
   if (!curr) return next;
 
   // If target is a wife, start from her husband
-  if (curr.vai_tro === 'vo_dau' && curr.id_chong) {
+  if (isSpouseRole(curr.vai_tro) && curr.id_chong) {
     const h = byId.get(curr.id_chong);
     if (h) curr = h;
   }

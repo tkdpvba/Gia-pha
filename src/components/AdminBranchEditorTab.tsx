@@ -23,6 +23,8 @@ import {
   Member,
   MemberChange,
   UndoAction,
+  isSpouseRole,
+  hostRoleFor,
 } from '../types/genealogy';
 import { CompareChangesModal } from './CompareChangesModal';
 import { buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
@@ -161,9 +163,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   // con nối theo mẹ, ví dụ dữ liệu mẫu).
   const unlinkedMembers = useMemo(() => {
     return members.filter((m) => {
-      if (m.vai_tro === 'vo_dau') {
+      if (isSpouseRole(m.vai_tro)) {
         const h = m.id_chong ? byId.get(m.id_chong) : undefined;
-        return !h || h.vai_tro !== 'xuat_dinh';
+        return !h || h.vai_tro !== hostRoleFor(m.vai_tro);
       }
       if (m.doi > 1) {
         const f = m.id_bo ? byId.get(m.id_bo) : undefined;
@@ -373,22 +375,24 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     if (!guardChangeContext()) return;
     const updated: Member = {
       ...member,
-      id_bo: member.vai_tro === 'vo_dau' ? member.id_bo : '',
-      id_chong: member.vai_tro === 'vo_dau' ? '' : member.id_chong,
+      id_bo: isSpouseRole(member.vai_tro) ? member.id_bo : '',
+      id_chong: isSpouseRole(member.vai_tro) ? '' : member.id_chong,
       // Ngắt khỏi bố thì gỡ luôn gán mẹ để tránh mẹ của nhà cũ còn dính lại.
-      id_me: member.vai_tro === 'vo_dau' ? member.id_me : '',
+      id_me: isSpouseRole(member.vai_tro) ? member.id_me : '',
     };
     await requestCompare([updated], `✂️ Ngắt nhánh ${member.ho_ten}`);
   };
 
   // Connect source card (`🔗`) to a target RED `xuat_dinh` card
   const handleConnectToTarget = async (source: Member, targetRed: Member) => {
-    if (targetRed.vai_tro !== 'xuat_dinh' || source.id === targetRed.id) return;
+    if (source.id === targetRed.id) return;
+    // Vợ/dâu và con là suất đinh nối vào thẻ Đỏ; con rể nối vào thẻ con gái (Xanh).
+    if (source.vai_tro === 'con_re' ? targetRed.vai_tro !== 'con_gai' : targetRed.vai_tro !== 'xuat_dinh') return;
     if (!guardChangeContext()) return;
 
-    if (source.vai_tro === 'vo_dau') {
+    if (isSpouseRole(source.vai_tro)) {
       const existingWives = members.filter(
-        (m) => m.vai_tro === 'vo_dau' && m.id_chong === targetRed.id && m.id !== source.id
+        (m) => isSpouseRole(m.vai_tro) && m.id_chong === targetRed.id && m.id !== source.id
       );
       const nextOrder =
         existingWives.length > 0 ? Math.max(...existingWives.map((w) => w.thu_tu)) + 1 : 1;
@@ -419,7 +423,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       }
 
       const existingKids = members.filter(
-        (m) => m.vai_tro !== 'vo_dau' && m.id_bo === targetRed.id && m.id !== source.id
+        (m) => !isSpouseRole(m.vai_tro) && m.id_bo === targetRed.id && m.id !== source.id
       );
       const nextOrder =
         existingKids.length > 0 ? Math.max(...existingKids.map((k) => k.thu_tu)) + 1 : 1;
@@ -451,10 +455,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
 
   // Swap sibling order (`⬅️` / `➡️`) among children of same father
   const handleMoveSiblingOrder = async (member: Member, direction: 'left' | 'right') => {
-    if (!member.id_bo || member.vai_tro === 'vo_dau') return;
+    if (!member.id_bo || isSpouseRole(member.vai_tro)) return;
     if (!guardChangeContext()) return;
     const siblings = members
-      .filter((m) => m.vai_tro !== 'vo_dau' && m.id_bo === member.id_bo)
+      .filter((m) => !isSpouseRole(m.vai_tro) && m.id_bo === member.id_bo)
       .sort((a, b) => a.thu_tu - b.thu_tu || a.id.localeCompare(b.id));
 
     const idx = siblings.findIndex((s) => s.id === member.id);
@@ -483,7 +487,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   const handleQuickFixDoi = async (member: Member) => {
     if (!guardChangeContext()) return;
     const updates: Member[] = [];
-    if (member.vai_tro === 'vo_dau' && member.id_chong) {
+    if (isSpouseRole(member.vai_tro) && member.id_chong) {
       const husband = byId.get(member.id_chong);
       if (husband) {
         updates.push({ ...member, doi: husband.doi });
@@ -494,9 +498,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         const newDoi = father.doi + 1;
         updates.push({ ...member, doi: newDoi });
         // Also align wives of this member if he is xuat_dinh
-        if (member.vai_tro === 'xuat_dinh') {
+        if (member.vai_tro === 'xuat_dinh' || member.vai_tro === 'con_gai') {
           for (const w of members) {
-            if (w.vai_tro === 'vo_dau' && w.id_chong === member.id && w.doi !== newDoi) {
+            if (isSpouseRole(w.vai_tro) && w.id_chong === member.id && w.doi !== newDoi) {
               updates.push({ ...w, doi: newDoi });
             }
           }
@@ -517,7 +521,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     // Multi-pass top-down propagation up to 12 levels
     for (let pass = 0; pass < 12; pass++) {
       for (const m of working.values()) {
-        if (m.vai_tro !== 'vo_dau' && m.id_bo) {
+        if (!isSpouseRole(m.vai_tro) && m.id_bo) {
           const f = working.get(m.id_bo);
           if (f && m.doi !== f.doi + 1) {
             m.doi = f.doi + 1;
@@ -526,7 +530,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         }
       }
       for (const m of working.values()) {
-        if (m.vai_tro === 'vo_dau' && m.id_chong) {
+        if (isSpouseRole(m.vai_tro) && m.id_chong) {
           const h = working.get(m.id_chong);
           if (h && m.doi !== h.doi) {
             m.doi = h.doi;
@@ -586,8 +590,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       grew = false;
       for (const m of members) {
         if (subtree.has(m.id)) continue;
-        const underFather = m.vai_tro !== 'vo_dau' && m.id_bo && subtree.has(m.id_bo);
-        const wifeOf = m.vai_tro === 'vo_dau' && m.id_chong && subtree.has(m.id_chong);
+        const underFather = !isSpouseRole(m.vai_tro) && m.id_bo && subtree.has(m.id_bo);
+        const wifeOf = isSpouseRole(m.vai_tro) && m.id_chong && subtree.has(m.id_chong);
         if (underFather || wifeOf) {
           subtree.add(m.id);
           grew = true;
@@ -976,7 +980,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                           <div className="font-bold text-stone-900">{u.ho_ten}</div>
                           <div className="text-[10px] text-stone-600">
                             Đời {u.doi} •{' '}
-                            {u.vai_tro === 'vo_dau'
+                            {u.vai_tro === 'con_re'
+                              ? 'Con rể (cần nối Vợ là con gái)'
+                              : u.vai_tro === 'vo_dau'
                               ? 'Vợ/Dâu (cần nối Chồng)'
                               : u.vai_tro === 'con_gai'
                               ? 'Con gái (cần nối Bố)'
@@ -1030,9 +1036,16 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                           className="flex-1 min-w-0 px-2 py-1 text-[11px] border border-stone-300 rounded-lg bg-white"
                         >
                           <option value="">
-                            -- Chọn {u.vai_tro === 'vo_dau' ? 'Chồng' : 'Bố'} Suất đinh --
+                            {u.vai_tro === 'con_re'
+                              ? '-- Chọn Vợ (con gái trong họ) --'
+                              : `-- Chọn ${u.vai_tro === 'vo_dau' ? 'Chồng' : 'Bố'} Suất đinh --`}
                           </option>
-                          {xuatDinhFathers
+                          {(u.vai_tro === 'con_re'
+                            ? members
+                                .filter((m) => m.vai_tro === 'con_gai')
+                                .sort((a, b) => a.doi - b.doi || a.ho_ten.localeCompare(b.ho_ten, 'vi'))
+                            : xuatDinhFathers
+                          )
                             .filter((f) => f.id !== u.id)
                             .map((f) => (
                               <option key={f.id} value={f.id}>
@@ -1225,6 +1238,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                                 <option value="xuat_dinh">xuat_dinh (Đỏ)</option>
                                 <option value="vo_dau">vo_dau (Đen)</option>
                                 <option value="con_gai">con_gai (Xanh)</option>
+                                <option value="con_re">con_re (Tím)</option>
                               </select>
                             </td>
                           );
@@ -1276,7 +1290,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                         }
 
                         if (col === 'id_bo' || col === 'id_chong') {
-                          const candidates = members.filter((m) => col === 'id_chong' ? m.vai_tro === 'xuat_dinh' : m.vai_tro !== 'vo_dau');
+                          const candidates = members.filter((m) => col === 'id_chong' ? m.vai_tro === hostRoleFor(merged.vai_tro) : !isSpouseRole(m.vai_tro));
                           const current = val && !candidates.some((c) => c.id === val) ? byId.get(String(val)) : undefined;
                           return (
                             <td key={col} className="p-0.5 border-r border-stone-200">
@@ -1307,7 +1321,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                             <td key={col} className="p-0.5 border-r border-stone-200">
                               <select
                                 value={String(val ?? '')}
-                                disabled={merged.vai_tro === 'vo_dau'}
+                                disabled={isSpouseRole(merged.vai_tro)}
                                 onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
                                 className="w-44 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
                                 title="Mẹ — chọn trong các vợ của bố"

@@ -1,4 +1,4 @@
-import { DataWarning, Member } from '../types/genealogy';
+import { DataWarning, Member, isSpouseRole, hostRoleFor } from '../types/genealogy';
 
 const OCR_KEYWORDS = ['MỜ', 'CHƯA CHẮC', 'KIỂM TRA'];
 
@@ -140,7 +140,8 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
 
   for (const m of members) {
     // 1. Đứt đường dẫn (Broken links)
-    if (m.vai_tro === 'vo_dau') {
+    if (isSpouseRole(m.vai_tro)) {
+      const isSonInLaw = m.vai_tro === 'con_re';
       if (!m.id_chong) {
         warnings.push({
           id: `missing-husband-${m.id}`,
@@ -149,7 +150,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
           memberName: m.ho_ten,
           doi: m.doi,
           vaiTro: m.vai_tro,
-          message: `Thẻ Vợ / Con dâu chưa nối chồng.`,
+          message: isSonInLaw ? `Thẻ Con rể chưa nối vợ (con gái).` : `Thẻ Vợ / Con dâu chưa nối chồng.`,
         });
       } else {
         const husband = byId.get(m.id_chong);
@@ -161,9 +162,9 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             memberName: m.ho_ten,
             doi: m.doi,
             vaiTro: m.vai_tro,
-            message: `Mã chồng "người thân" không tồn tại trong danh sách.`,
+            message: isSonInLaw ? `Mã vợ của con rể không tồn tại trong danh sách.` : `Mã chồng "người thân" không tồn tại trong danh sách.`,
           });
-        } else if (husband.vai_tro !== 'xuat_dinh') {
+        } else if (husband.vai_tro !== hostRoleFor(m.vai_tro)) {
           warnings.push({
             id: `wrong-husband-${m.id}`,
             category: 'broken_link',
@@ -171,7 +172,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             memberName: m.ho_ten,
             doi: m.doi,
             vaiTro: m.vai_tro,
-            message: `Mã chồng "người thân" (người thân) không phải thẻ Suất đinh.`,
+            message: isSonInLaw ? `Mã vợ của con rể không phải thẻ Con gái.` : `Mã chồng "người thân" (người thân) không phải thẻ Suất đinh.`,
           });
         } else if (husband.doi !== m.doi) {
           warnings.push({
@@ -181,13 +182,13 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             memberName: m.ho_ten,
             doi: m.doi,
             vaiTro: m.vai_tro,
-            message: `Đời vợ (Đời ${m.doi}) lệch với Đời chồng ${husband.ho_ten} (Đời ${husband.doi}).`,
+            message: isSonInLaw ? `Đời con rể (Đời ${m.doi}) lệch với Đời vợ ${husband.ho_ten} (Đời ${husband.doi}).` : `Đời vợ (Đời ${m.doi}) lệch với Đời chồng ${husband.ho_ten} (Đời ${husband.doi}).`,
           });
         }
       }
     }
 
-    if (m.vai_tro !== 'vo_dau') {
+    if (!isSpouseRole(m.vai_tro)) {
       if (m.id_bo) {
         const father = byId.get(m.id_bo);
         if (!father) {
@@ -304,21 +305,27 @@ export function validateNewMember(
 ): { ok: boolean; error?: string } {
   const byId = new Map(members.map((m) => [m.id, m]));
   if (!data.ho_ten.trim()) return { ok: false, error: 'Họ và tên không được để trống.' };
-  if (data.vai_tro === 'vo_dau') {
+  if (isSpouseRole(data.vai_tro)) {
+    const isSonInLaw = data.vai_tro === 'con_re';
     if (!data.id_chong.trim()) {
-      return { ok: false, error: 'Vợ / Con dâu bắt buộc phải có Mã Chồng (id_chong).' };
+      return {
+        ok: false,
+        error: isSonInLaw
+          ? 'Con rể bắt buộc phải nối vợ là con gái trong họ (id_chong).'
+          : 'Vợ / Con dâu bắt buộc phải có Mã Chồng (id_chong).',
+      };
     }
     const husband = byId.get(data.id_chong.trim());
     if (!husband) {
       return { ok: false, error: `Người thân đã chọn không tồn tại.` };
     }
-    if (husband.vai_tro !== 'xuat_dinh') {
-      return { ok: false, error: 'Chồng phải là suất đinh.' };
+    if (husband.vai_tro !== hostRoleFor(data.vai_tro)) {
+      return { ok: false, error: isSonInLaw ? 'Vợ của con rể phải là con gái trong họ.' : 'Chồng phải là suất đinh.' };
     }
     if (husband.doi !== data.doi) {
       return {
         ok: false,
-        error: `Đời của vợ phải bằng Đời của chồng (${husband.ho_ten}, Đời ${husband.doi}).`,
+        error: `Đời của ${isSonInLaw ? 'con rể phải bằng Đời của vợ' : 'vợ phải bằng Đời của chồng'} (${husband.ho_ten}, Đời ${husband.doi}).`,
       };
     }
   } else {
@@ -344,6 +351,9 @@ export function validateNewMember(
   }
   if (data.vai_tro === 'vo_dau' && data.gioi_tinh !== 'Nu') {
     return { ok: false, error: 'Vợ / Con dâu bắt buộc là Nữ.' };
+  }
+  if (data.vai_tro === 'con_re' && data.gioi_tinh !== 'Nam') {
+    return { ok: false, error: 'Con rể bắt buộc là Nam.' };
   }
   if (data.vai_tro === 'con_gai' && data.gioi_tinh !== 'Nu') {
     return { ok: false, error: 'Con gái bắt buộc là Nữ.' };
@@ -465,7 +475,9 @@ export function getFamilyRelations(members: Member[], memberId: string): FamilyR
   let spouse: Member | null = null;
   if (member.vai_tro === 'xuat_dinh') {
     spouse = members.find((m) => m.vai_tro === 'vo_dau' && m.id_chong === member.id) ?? null;
-  } else if (member.vai_tro === 'vo_dau' && member.id_chong) {
+  } else if (member.vai_tro === 'con_gai') {
+    spouse = members.find((m) => m.vai_tro === 'con_re' && m.id_chong === member.id) ?? null;
+  } else if (isSpouseRole(member.vai_tro) && member.id_chong) {
     spouse = byId.get(member.id_chong) ?? null;
   }
   // Con của một người: suất đinh/con_gai theo bố/mẹ (cây vẫn nhóm theo bố);

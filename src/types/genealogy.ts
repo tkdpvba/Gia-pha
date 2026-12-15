@@ -26,7 +26,15 @@ export const CSV_COLUMNS = [
 
 export type CsvColumnKey = (typeof CSV_COLUMNS)[number];
 
-export type VaiTro = 'xuat_dinh' | 'vo_dau' | 'con_gai';
+export type VaiTro = 'xuat_dinh' | 'vo_dau' | 'con_gai' | 'con_re';
+
+/** Người đi theo chồng/vợ (không có bố trong họ): vợ/con dâu (nối chồng suất đinh)
+ *  và con rể (nối vợ là con gái trong họ). Cùng dùng cột id_chong để trỏ về người
+ *  trong họ mà họ gắn vào. */
+export const isSpouseRole = (v: string | undefined): boolean => v === 'vo_dau' || v === 'con_re';
+
+/** Vai trò của người trong họ mà thẻ phối ngẫu này gắn vào. */
+export const hostRoleFor = (v: string | undefined): VaiTro => (v === 'con_re' ? 'con_gai' : 'xuat_dinh');
 
 /** Mục 4 (12/12/2026): trạng thái xác nhận cả họ của một người. */
 export type XacNhanStatus = 'chua' | 'cho_duyet' | 'da_xac_nhan' | 'tranh_chap';
@@ -220,6 +228,7 @@ export const VAI_TRO_LABELS: Record<VaiTro, string> = {
   xuat_dinh: 'Suất đinh',
   vo_dau: 'Vợ / Con dâu',
   con_gai: 'Con gái',
+  con_re: 'Con rể',
 };
 
 export const TRANG_THAI_LABELS: Record<TrangThai, string> = {

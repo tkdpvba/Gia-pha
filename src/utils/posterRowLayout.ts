@@ -4,6 +4,7 @@
 // tầng ngang riêng trong khe đời, màu đỏ/xanh xen kẽ. Dùng lại đo font thật,
 // vùng cấm và nội dung ô của lệnh 011 (posterLayout/posterFonts).
 import type { Member } from '../types/genealogy';
+import { isSpouseRole } from '../types/genealogy';
 import {
   POSTER_ZONES, POSTER_TITLE_ZONE, POSTER_COUPLET_ZONE, PAD_MM, boxHeightMm, boxWidthMm, buildPosterTree,
   fontMainMm, fontSubMm, isStandaloneDau, personTextLines, stdBoxWidth5,
@@ -864,7 +865,7 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
   let longestWord = { word: '', mm: 0 };
   for (const m of members) {
     if (m.doi < 5) continue;
-    const f = m.vai_tro === 'vo_dau' && !isStandaloneDau(m) ? minSubEm : minMainEm;
+    const f = isSpouseRole(m.vai_tro) && !isStandaloneDau(m) ? minSubEm : minMainEm;
     for (const w of m.ho_ten.toUpperCase().split(/\s+/)) {
       const mm = textWidthMm(w, f, o);
       if (mm > longestWord.mm) longestWord = { word: w, mm };

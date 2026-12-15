@@ -142,7 +142,19 @@ export function checkDataRules(members, opts = {}) {
     const doi = num(m.doi);
 
     // --- R2 + R3: quan hệ bố/chồng/mẹ ---
-    if (m.vai_tro === 'vo_dau') {
+    if (m.vai_tro === 'con_re') {
+      // Con rể: nối vợ là con gái trong họ (id_chong trỏ về con gái), cùng đời với vợ.
+      if (!m.id_chong) {
+        push('R2', m, 'Con rể chưa nối vợ (id_chong).');
+      } else {
+        const wife = byId.get(m.id_chong);
+        if (!wife) push('R2', m, 'Người thân đã nối không tồn tại.');
+        else if (wife.vai_tro !== 'con_gai')
+          push('R2', m, `Vợ ${wife.ho_ten} (${wife.id}) của con rể không phải con_gai.`);
+        else if (num(wife.doi) !== doi)
+          push('R3', m, `Đời con rể (${doi}) lệch đời vợ ${wife.ho_ten} (${num(wife.doi)}).`);
+      }
+    } else if (m.vai_tro === 'vo_dau') {
       if (!m.id_chong) {
         push('R2', m, 'Vợ/con dâu chưa gắn id_chong.');
       } else {
@@ -172,8 +184,8 @@ export function checkDataRules(members, opts = {}) {
       } else {
         const father = byId.get(m.id_bo);
         if (!father) push('R2', m, 'Người thân đã nối không tồn tại.');
-        else if (father.vai_tro === 'vo_dau')
-          push('R2', m, `Bố ${father.ho_ten} (${father.id}) là vo_dau, sai vai trò.`);
+        else if (father.vai_tro === 'vo_dau' || father.vai_tro === 'con_re')
+          push('R2', m, `Bố ${father.ho_ten} (${father.id}) là ${father.vai_tro}, sai vai trò.`);
         // father con_gai = nối theo mẹ (ngoại lệ nối theo mẹ): hợp lệ, không báo.
         else if (num(father.doi) !== doi - 1)
           push(
@@ -210,7 +222,7 @@ export function checkDataRules(members, opts = {}) {
     }
 
     // --- R4: bố ≥2 vợ, con chưa có mẹ ---
-    if (m.vai_tro !== 'vo_dau' && m.id_bo && !m.id_me) {
+    if (m.vai_tro !== 'vo_dau' && m.vai_tro !== 'con_re' && m.id_bo && !m.id_me) {
       const father = byId.get(m.id_bo);
       const wives = father?.vai_tro === 'xuat_dinh' ? wivesByHusband.get(m.id_bo) ?? [] : [];
       if (wives.length >= 2) {
@@ -253,7 +265,7 @@ export function checkDataRules(members, opts = {}) {
     if (birthYear && deathYear && deathYear < birthYear) {
       push('R6', m, `Năm mất (${deathYear}) nhỏ hơn năm sinh (${birthYear}).`);
     }
-    if (m.vai_tro !== 'vo_dau' && m.id_bo && birthYear) {
+    if (m.vai_tro !== 'vo_dau' && m.vai_tro !== 'con_re' && m.id_bo && birthYear) {
       const father = byId.get(m.id_bo);
       if (father && father.vai_tro === 'xuat_dinh') {
         const fy = extractYear(father.nam_sinh);

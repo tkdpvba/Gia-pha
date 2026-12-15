@@ -3,6 +3,7 @@
 // Cách vẽ ô/nhãn/chân trang như bản theo cành 011 (posterDraw), chỉ khác
 // line: nét 0,9mm, đỏ/xanh xen kẽ theo nhà, nối theo mẹ đứt nét cam.
 import type { Member } from '../types/genealogy';
+import { isSpouseRole } from '../types/genealogy';
 import { POSTER_MM } from './posterLayout';
 import { ROW_GAPS, type RowLayout } from './posterRowLayout';
 import { POSTER_FONTS } from './posterFonts';
@@ -103,7 +104,7 @@ export function drawRowPoster(
           line.kind === 'placeholder' ? '#e60000'
           : line.kind === 'wife' ? '#1c1917'
           : person?.vai_tro === 'con_gai' ? '#0000cc'
-          : line.kind === 'life' && person?.vai_tro === 'vo_dau' ? '#1c1917'
+          : line.kind === 'life' && isSpouseRole(person?.vai_tro) ? '#1c1917'
           : '#e60000';
         mmFont(fontSpec.weight, line.fontMm);
         ctx.fillStyle = color;

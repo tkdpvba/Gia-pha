@@ -1,4 +1,4 @@
-import { Member } from '../types/genealogy';
+import { Member, isSpouseRole } from '../types/genealogy';
 import { layoutPoster, measurePoster, POSTER_MM, type PosterLayoutOptions } from './posterLayout';
 import { POSTER_FONTS } from './posterFonts';
 import { drawPoster } from './posterDraw';
@@ -86,7 +86,7 @@ function roleColors(vaiTro: Member['vai_tro']) {
       bgTop: '#f0f9ff',
     };
   }
-  if (vaiTro === 'vo_dau') {
+  if (vaiTro === 'vo_dau' || vaiTro === 'con_re') {
     return {
       border: '#292524',
       topBar: '#292524',
@@ -144,7 +144,7 @@ export function filterMembersForScope(members: Member[], scope: PrintScope): Mem
   };
   walk(rootId);
   return members.filter(
-    (m) => keep.has(m.id) || (m.vai_tro === 'vo_dau' && m.id_chong && keep.has(m.id_chong)),
+    (m) => keep.has(m.id) || (isSpouseRole(m.vai_tro) && m.id_chong && keep.has(m.id_chong)),
   );
 }
 
@@ -607,7 +607,7 @@ function drawFamilyCard(
   ctx.textAlign = 'left';
   // Ngày giỗ không hiện trên thanh tiêu đề — chuẩn hóa pill "Giỗ X" bên phải
   // dòng tên như dòng vợ (anh dặn 11/12).
-  const headerText = `Đời ${m.doi} • ${card.isFounder ? 'CỤ TỔ' : standalone ? 'Con dâu' : m.vai_tro === 'vo_dau' ? 'Vợ/Dâu' : `Thứ ${m.thu_tu}`}`;
+  const headerText = `Đời ${m.doi} • ${card.isFounder ? 'CỤ TỔ' : standalone ? 'Con dâu' : m.vai_tro === 'vo_dau' ? 'Vợ/Dâu' : m.vai_tro === 'con_re' ? 'Con rể' : `Thứ ${m.thu_tu}`}`;
   const headerAvail = hw - 16 * k;
   ctx.fillText(truncateTo(ctx, headerText, headerAvail), hx + 8 * k, hy + hh / 2);
   ctx.textAlign = 'left';
