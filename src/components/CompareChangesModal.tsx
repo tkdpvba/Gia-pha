@@ -111,7 +111,7 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
     return next;
   })();
   const gateIssues =
-    diff.totalChanges > 0 ? newBlockingIssues(current, resultingMembers) : [];
+    diff.totalChanges > 0 ? newBlockingIssues(current, resultingMembers, { skipRules: ['R5a'] }) : [];
   const gateOk = allBypassed(gateIssues, bypassReasons);
   const canSave =
     diff.totalChanges > 0 &&

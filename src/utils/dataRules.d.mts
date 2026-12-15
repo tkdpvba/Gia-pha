@@ -52,6 +52,6 @@ export function blockingIssues(issues: DataRuleIssue[]): DataRuleIssue[];
 export function newBlockingIssues(
   beforeMembers: Member[],
   afterMembers: Member[],
-  opts?: { nowYear?: number },
+  opts?: { nowYear?: number; skipRules?: DataRuleCode[] },
 ): DataRuleIssue[];
 export function bypassNoteFor(issue: DataRuleIssue, reason: string): string;

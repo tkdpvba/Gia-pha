@@ -80,7 +80,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   const proposedMembers = isNew
     ? [...allMembers, draft]
     : allMembers.map((m) => (m.id === draft.id ? draft : m));
-  const gateIssues = newBlockingIssues(allMembers, proposedMembers);
+  const gateIssues = newBlockingIssues(allMembers, proposedMembers, { skipRules: ['R5a'] });
   const gateOk = allBypassed(gateIssues, bypassReasons);
   const confirmedByWithBypass =
     gateIssues.length > 0

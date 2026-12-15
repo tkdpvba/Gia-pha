@@ -306,9 +306,12 @@ export function blockingIssues(issues) {
  */
 export function newBlockingIssues(beforeMembers, afterMembers, opts = {}) {
   const key = (i) => `${i.rule}|${i.memberId}|${i.message}`;
+  // skipRules: các luật không chặn lần lưu này (Admin đang xây gia phả từ
+  // dưới lên, số đời còn tạm nên R5a "đời 1–3 không còn sống" không áp dụng).
+  const skip = new Set(opts.skipRules ?? []);
   const before = new Set(blockingIssues(checkDataRules(beforeMembers, opts).issues).map(key));
   return blockingIssues(checkDataRules(afterMembers, opts).issues).filter(
-    (i) => !before.has(key(i)),
+    (i) => !before.has(key(i)) && !skip.has(i.rule),
   );
 }
 
