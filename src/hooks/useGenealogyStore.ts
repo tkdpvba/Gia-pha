@@ -1389,15 +1389,12 @@ export function useGenealogyStore() {
   // (lệnh 021: email lấy từ VITE_ADMIN_EMAIL / VITE_MEMBER_EMAIL).
   const loginWithPassword = useCallback(
     async (password: string, asAdmin = false): Promise<UserRole | null> => {
-      (window as unknown as {__loginDiag?: string}).__loginDiag='';
       if (!supabase) {
-        (window as unknown as {__loginDiag?: string}).__loginDiag='app chua ket noi Supabase (thieu URL/KEY trong ban build)';
         showToast('CHẨN ĐOÁN: app chưa kết nối Supabase (thiếu VITE_SUPABASE_URL hoặc VITE_SUPABASE_ANON_KEY trong bản build).', 'error');
         return null;
       }
       const email = loginEmailFor(asAdmin);
       if (!email) {
-        (window as unknown as {__loginDiag?: string}).__loginDiag=`thieu ${missingLoginEmailVar(asAdmin)}`;
         showToast(
           `Chưa cấu hình ${missingLoginEmailVar(asAdmin)} (email tài khoản ${asAdmin ? 'Admin' : 'Thành viên'}) trong biến môi trường. Xem README bước 5.`,
           'error',
@@ -1409,14 +1406,12 @@ export function useGenealogyStore() {
         password: password.trim(),
       });
       if (error || !data.user) {
-        (window as unknown as {__loginDiag?: string}).__loginDiag=`${error?.message ?? 'khong co user'} | ma ${error?.status ?? '?'} | email ${email}`;
         showToast(`CHẨN ĐOÁN: ${error?.message ?? 'không có user'} (mã ${error?.status ?? '?'}) - email dùng: ${email}`, 'error');
         return null;
       }
       const r = data.user.app_metadata?.role;
       const role: UserRole | null = r === 'admin' || r === 'member' ? r : null;
       if (!role || (asAdmin && role !== 'admin')) {
-        (window as unknown as {__loginDiag?: string}).__loginDiag=`dang nhap duoc nhung ${email} co role=${String(r)}`;
         showToast(`CHẨN ĐOÁN: đăng nhập được nhưng tài khoản ${email} có role="${String(r)}" (cần ${asAdmin ? 'admin' : 'admin hoặc member'}).`, 'error');
         await supabase.auth.signOut();
         return null;
