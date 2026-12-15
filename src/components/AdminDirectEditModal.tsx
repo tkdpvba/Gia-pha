@@ -77,9 +77,14 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
 
   // Mục 3: lỗi mức Chặn MỚI phát sinh từ bản sửa này khóa nút Lưu,
   // trừ khi Admin điền lý do bỏ qua từng trường hợp (ghi vào nhật ký).
+  const cleanDraft: Member = {
+    ...draft,
+    doi: Math.max(1, Number(draft.doi) || 1),
+    thu_tu: Math.max(1, Number(draft.thu_tu) || 1),
+  };
   const proposedMembers = isNew
-    ? [...allMembers, draft]
-    : allMembers.map((m) => (m.id === draft.id ? draft : m));
+    ? [...allMembers, cleanDraft]
+    : allMembers.map((m) => (m.id === cleanDraft.id ? cleanDraft : m));
   const gateIssues = newBlockingIssues(allMembers, proposedMembers, { skipRules: ['R5a'] });
   const gateOk = allBypassed(gateIssues, bypassReasons);
   const confirmedByWithBypass =
@@ -94,7 +99,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
     setSaving(true);
     try {
       await onSave(
-        draft,
+        cleanDraft,
         isNew ? `Thêm mới ${draft.ho_ten}` : `Sửa trực tiếp ${draft.ho_ten}`,
         { confirmedBy: confirmedByWithBypass, changedBy: editorName.trim() },
       );
@@ -310,10 +315,17 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                     <input
                       type="number"
                       min={1}
-                      value={draft[col]}
+                      inputMode="numeric"
+                      value={draft[col] === 0 ? '' : draft[col]}
                       onChange={(e) =>
                         setDraft((prev) =>
-                          prev ? { ...prev, [col]: Math.max(1, Number(e.target.value) || 1) } : prev
+                          // Cho phép xóa trống tạm thời để gõ số mới; khi lưu/rời ô sẽ về tối thiểu 1.
+                          prev ? { ...prev, [col]: Math.max(0, Math.floor(Number(e.target.value) || 0)) } : prev
+                        )
+                      }
+                      onBlur={() =>
+                        setDraft((prev) =>
+                          prev && !(prev[col] >= 1) ? { ...prev, [col]: 1 } : prev
                         )
                       }
                       className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white"

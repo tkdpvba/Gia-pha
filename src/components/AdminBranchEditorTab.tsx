@@ -648,7 +648,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   const updateExcelCell = (memberId: string, col: CsvColumnKey, rawValue: string | boolean) => {
     const parsedValue =
       col === 'doi' || col === 'thu_tu'
-        ? Math.max(1, parseInt(String(rawValue), 10) || 1)
+        ? Math.max(0, parseInt(String(rawValue), 10) || 0) // 0 = đang xóa trống để gõ số mới
         : col === 'chua_xac_minh'
           ? rawValue === true || rawValue === '1'
           : rawValue;
@@ -668,7 +668,12 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     for (const [id, patch] of Object.entries(dirtyEdits)) {
       const orig = byId.get(id);
       if (!orig) continue;
-      updates.push({ ...orig, ...patch } as Member);
+      const merged = { ...orig, ...patch } as Member;
+      updates.push({
+        ...merged,
+        doi: Math.max(1, Number(merged.doi) || 1),
+        thu_tu: Math.max(1, Number(merged.thu_tu) || 1),
+      });
     }
     if (updates.length === 0) return;
     setSavingExcel(true);
@@ -1258,8 +1263,12 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                               <input
                                 type="number"
                                 min={1}
-                                value={Number(val) || 1}
+                                inputMode="numeric"
+                                value={Number(val) > 0 ? Number(val) : ''}
                                 onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
+                                onBlur={() => {
+                                  if (!(Number(val) >= 1)) updateExcelCell(row.id, col, '1');
+                                }}
                                 className="w-16 px-2 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
                               />
                             </td>
