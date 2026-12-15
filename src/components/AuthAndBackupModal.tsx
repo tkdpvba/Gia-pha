@@ -56,7 +56,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     const matched = await onLogin(password, asAdmin);
     setBusy(false);
     if (!matched) {
-      setErr('Mật khẩu không đúng. Vui lòng kiểm tra lại.');
+      setErr('Mật khẩu không đúng. Vui lòng kiểm tra lại. [CHẨN ĐOÁN v2: ' + ((window as unknown as {__loginDiag?: string}).__loginDiag || 'khong co thong tin') + ']');
       return;
     }
     setPassword('');
