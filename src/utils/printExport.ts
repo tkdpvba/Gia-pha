@@ -154,8 +154,16 @@ export function countScopeMembers(members: Member[], scope: PrintScope): number 
   return filterMembersForScope(members, scope).length;
 }
 
+export const MARTYR_TAG = 'LIỆT SỸ';
+const MARTYR_RE = /LIỆT\s+S[ỸĨ]/i;
 export function isMartyr(m: Member): boolean {
-  return (m.ghi_chu || '').includes('LIỆT SỸ');
+  return MARTYR_RE.test(m.ghi_chu || '');
+}
+/** Bật/tắt nhãn LIỆT SỸ trong ghi chú (giữ nguyên phần ghi chú còn lại). */
+export function toggleMartyrNote(note: string, on: boolean): string {
+  const clean = (note || '').replace(/LIỆT\s+S[ỸĨ]\s*[-–:;,]?\s*/gi, '').trim();
+  if (!on) return clean;
+  return clean ? `${MARTYR_TAG} - ${clean}` : MARTYR_TAG;
 }
 
 // --- Tra cứu phạm húy (B3) ---------------------------------------------------

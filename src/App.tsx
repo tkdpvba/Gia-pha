@@ -48,6 +48,7 @@ import { useGenealogyStore } from './hooks/useGenealogyStore';
 import { CsvColumnKey, Member, MemberChange } from './types/genealogy';
 import { detectDataWarnings, hasOcrWarningText } from './utils/genealogyRules';
 import { motherConfirmNote } from './utils/motherProposal';
+import { isMartyr } from './utils/printExport';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
 
 export function App() {
@@ -220,8 +221,7 @@ export function App() {
       if (filterStatus !== 'all' && m.trang_thai !== filterStatus) return false;
       if (filterAcademic === 'hoc_vi' && !m.hoc_vi.trim() && !m.hoc_ham.trim()) return false;
       if (filterAcademic === 'liet_sy') {
-        const txt = `${m.giai_thuong} ${m.ghi_chu}`.toLocaleUpperCase('vi-VN');
-        if (!txt.includes('LIỆT SỸ') && !txt.includes('LIỆT SĨ')) return false;
+        if (!isMartyr(m) && !/LIỆT\s+S[ỸĨ]/i.test(m.giai_thuong || '')) return false;
       }
       if (filterNeedsCheck && !warningMemberIds.has(m.id) && !hasOcrWarningText(m.ghi_chu)) {
         return false;
@@ -414,7 +414,7 @@ export function App() {
     for (const m of store.members) {
       if (m.trang_thai === 'da_mat') deceased += 1;
       else alive += 1;
-      if ((m.ghi_chu || '').includes('LIỆT SỸ')) martyrs += 1;
+      if (isMartyr(m)) martyrs += 1;
     }
     return { alive, deceased, martyrs };
   }, [store.members]);
@@ -572,7 +572,9 @@ export function App() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="font-extrabold text-sm sm:text-lg tracking-tight text-amber-100 truncate">
-                  GIA PHẢ DÒNG TỘC
+                  {store.settings.ten_ho?.trim()
+                    ? `GIA PHẢ DÒNG TỘC HỌ ${store.settings.ten_ho.trim().toLocaleUpperCase('vi-VN')}`
+                    : 'GIA PHẢ DÒNG TỘC'}
                 </h1>
                 {/* Realtime Connection Pill */}
                 <span

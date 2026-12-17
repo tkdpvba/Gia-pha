@@ -644,7 +644,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
               className="max-w-md mx-auto bg-white rounded-xl border border-stone-200 p-5 space-y-4 text-xs"
             >
               <div className="font-bold text-sm text-red-900 flex items-center gap-2">
-                🔔 Nhắc giỗ qua email
+                ⚙️ Cài đặt chung: tên họ, câu đối, nhắc giỗ
               </div>
               <p className="text-stone-600">
                 Hệ thống tự kiểm tra mỗi ngày và gửi email nhắc trước ngày giỗ (âm lịch).
@@ -677,8 +677,8 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                 />
               </div>
               <div className="font-bold text-sm text-red-900 pt-2">🖨️ Chữ trên bản in</div>
-              <div><label className="block font-semibold text-stone-700 mb-1">Tên họ (cuộn thư ghi HỌ …)</label>
-              <input value={tenHo} onChange={(e) => setTenHo(e.target.value)} placeholder="vd: MẪU" className="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" /></div>
+              <div><label className="block font-semibold text-stone-700 mb-1">Tên họ — hiện ở đầu app và cuộn thư: GIA PHẢ DÒNG TỘC HỌ …</label>
+              <input value={tenHo} onChange={(e) => setTenHo(e.target.value)} placeholder="vd: PHẠM" className="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" /></div>
               <div><label className="block font-semibold text-stone-700 mb-1">Câu đối bên trái</label>
               <input value={cauDoiTrai} onChange={(e) => setCauDoiTrai(e.target.value)} className="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm" /></div>
               <div><label className="block font-semibold text-stone-700 mb-1">Câu đối bên phải</label>

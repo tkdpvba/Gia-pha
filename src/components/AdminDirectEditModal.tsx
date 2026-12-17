@@ -3,6 +3,7 @@ import { Save, Trash2, X } from 'lucide-react';
 import { CSV_COLUMNS, FIELD_LABELS, Member, isSpouseRole } from '../types/genealogy';
 import { ChangeContextFields } from './ChangeContextFields';
 import { canSaveWithChangeContext } from '../utils/changeLog';
+import { isMartyr, toggleMartyrNote } from '../utils/printExport';
 import { newBlockingIssues } from '../utils/dataRules.mjs';
 import { DataRuleGate, allBypassed, bypassNoteFromReasons, dataIssueKey } from './DataRuleGate';
 
@@ -385,6 +386,46 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                         — tick khi thông tin người này còn cần các cụ xác nhận (đời 1–3 mặc định tick sẵn)
                       </span>
                     </label>
+                  </div>
+                );
+              }
+
+              if (col === 'ghi_chu') {
+                return (
+                  <div key={col} className="sm:col-span-3 space-y-2">
+                    <label className="flex flex-wrap items-center gap-2 font-bold text-red-800 cursor-pointer bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                      <input
+                        type="checkbox"
+                        checked={isMartyr(draft)}
+                        onChange={(e) =>
+                          setDraft((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  ghi_chu: toggleMartyrNote(prev.ghi_chu, e.target.checked),
+                                  trang_thai: e.target.checked ? 'da_mat' : prev.trang_thai,
+                                }
+                              : prev
+                          )
+                        }
+                        className="w-4 h-4 accent-red-700 cursor-pointer"
+                      />
+                      ★ Liệt sỹ
+                      <span className="font-normal text-stone-500">
+                        — tự thêm chữ "LIỆT SỸ" vào ghi chú và chuyển trạng thái sang Đã mất
+                      </span>
+                    </label>
+                    <div>
+                      <label className="block font-bold text-stone-700 mb-1">{label}</label>
+                      <input
+                        type="text"
+                        value={String(draft[col] ?? '')}
+                        onChange={(e) =>
+                          setDraft((prev) => (prev ? { ...prev, [col]: e.target.value } : prev))
+                        }
+                        className="w-full px-2.5 py-1.5 border rounded-lg bg-white border-stone-300"
+                      />
+                    </div>
                   </div>
                 );
               }
