@@ -380,8 +380,8 @@ function birthYearOf(m: Member): number | null {
  * Auto-sort siblings by age (back-end formula for the family rule "anh chị em
  * cùng bố mẹ xếp thứ tự theo tuổi"): within each father's children, thu_tu is
  * assigned by birth year ascending (oldest first, leftmost on the tree).
- * Children without a known birth year go last, keeping their current relative
- * order; same birth year keeps current order (stable sort). thu_tu is
+ * Children without a known birth year keep their current slot (manual order);
+ * same birth year keeps current order (stable sort). thu_tu is
  * renumbered 1..n contiguously. Returns the same array reference when nothing
  * changes, otherwise a new array with only the changed members replaced.
  */
@@ -406,15 +406,15 @@ export function reassignThuTuByAge(members: Member[]): Member[] {
     const current = [...kids].sort(
       (a, b) => (a.thu_tu || 999) - (b.thu_tu || 999) || a.id.localeCompare(b.id),
     );
-    // Stable sort: known years ascending first, unknown years last.
-    const sorted = [...current].sort((a, b) => {
-      const ya = birthYearOf(a);
-      const yb = birthYearOf(b);
-      if (ya !== null && yb !== null) return ya - yb;
-      if (ya !== null) return -1;
-      if (yb !== null) return 1;
-      return 0;
-    });
+    // Người chưa rõ năm sinh GIỮ NGUYÊN vị trí hiện tại (Admin đã xếp tay);
+    // chỉ những người có năm sinh được xếp lại theo tuổi trong các vị trí còn lại.
+    // (Trước đây người chưa rõ năm sinh luôn bị đẩy xuống cuối nên chỉnh thứ tự
+    // của họ bị app tự đổi lại.)
+    const knownSorted = current
+      .filter((m) => birthYearOf(m) !== null)
+      .sort((a, b) => (birthYearOf(a) as number) - (birthYearOf(b) as number));
+    let ki = 0;
+    const sorted = current.map((m) => (birthYearOf(m) === null ? m : knownSorted[ki++]));
     sorted.forEach((m, i) => newThuTu.set(m.id, i + 1));
   }
   if (newThuTu.size === 0) return members;
