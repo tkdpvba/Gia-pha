@@ -18,6 +18,7 @@ import {
   REQUEST_TYPE_LABELS,
 } from '../types/genealogy';
 import { disputesForMember } from '../utils/confirmation';
+import { RegistrationsPanel } from './RegistrationsPanel';
 
 interface ApprovalQueueModalProps {
   open: boolean;
@@ -47,7 +48,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
   onUpdateReminderSettings,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'PENDING' | 'HISTORY' | 'PASSWORDS'>('PENDING');
+  const [tab, setTab] = useState<'PENDING' | 'HISTORY' | 'PASSWORDS' | 'REGISTRATIONS'>('PENDING');
   // Map of req_id -> { field -> 'keep_current' | 'use_new' }
   const [resolutions, setResolutions] = useState<
     Record<string, Record<string, 'keep_current' | 'use_new'>>
@@ -184,6 +185,17 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
             }`}
           >
             📜 Lịch sử đã xử lý ({historyList.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('REGISTRATIONS')}
+            className={`px-3.5 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+              tab === 'REGISTRATIONS'
+                ? 'bg-red-800 text-white'
+                : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+            }`}
+          >
+            👤 Đăng ký thành viên
           </button>
           <button
             type="button"
@@ -524,6 +536,8 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
               )}
             </>
           )}
+
+          {tab === 'REGISTRATIONS' && <RegistrationsPanel />}
 
           {tab === 'HISTORY' && (
             <div className="space-y-2.5">

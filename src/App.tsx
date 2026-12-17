@@ -25,6 +25,7 @@ import { AdminBranchEditorTab } from './components/AdminBranchEditorTab';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AdminDirectEditModal } from './components/AdminDirectEditModal';
 import { ApprovalQueueModal } from './components/ApprovalQueueModal';
+import { GuestGate } from './components/GuestGate';
 import {
   AdminBackupModal,
   LoginModal,
@@ -39,7 +40,6 @@ import { PrintModal } from './components/PrintModal';
 import { ProposalModal } from './components/ProposalModal';
 import { StatisticsModal } from './components/StatisticsModal';
 import { ConfirmationPage } from './components/ConfirmationPage';
-import { PasswordInput } from './components/PasswordInput';
 import { ConfirmationListModal } from './components/ConfirmationListModal';
 import type { FinalExportReason } from './components/FinalExportSection';
 import { SymbolLegend } from './components/SymbolBadges';
@@ -107,9 +107,6 @@ export function App() {
 
   // Modals state
   const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [gatePassword, setGatePassword] = useState('');
-  const [gateErr, setGateErr] = useState('');
-  const [gateBusy, setGateBusy] = useState(false);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [lunarModalOpen, setLunarModalOpen] = useState(false);
   const [statsModalOpen, setStatsModalOpen] = useState(false);
@@ -446,52 +443,18 @@ export function App() {
   }
 
   // Cổng đăng nhập: khách chưa đăng nhập không thấy bất cứ dữ liệu gia phả nào
-  // (máy chủ cũng không trả dữ liệu cho khách). Chỉ một ô mật khẩu + một nút
-  // ĐĂNG NHẬP; mật khẩu nào đúng thì vào đúng quyền đó (Admin hoặc Thành viên).
+  // (máy chủ cũng không trả dữ liệu cho khách). Mật khẩu chung: mật khẩu nào đúng
+  // thì vào đúng quyền đó. Ngoài ra có đăng nhập tài khoản riêng và đăng ký thành
+  // viên (tên thật + ảnh CCCD, chờ Admin duyệt).
   if (store.role === 'guest') {
     return (
-      <div className="h-dvh w-screen flex flex-col items-center justify-center overflow-hidden bg-[#f7ead0] text-stone-900 px-4">
-        <div className="relative w-full max-w-xl">
-          <img
-            src="/images/ui-title-banner.png"
-            alt="Gia phả dòng tộc"
-            className="w-full h-auto rounded-xl shadow-lg border-2 border-amber-700/40"
-          />
-        </div>
-        <form
-          className="mt-6 max-w-md w-full bg-white/85 backdrop-blur border border-amber-900/25 rounded-2xl shadow-xl p-6 text-center space-y-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (gateBusy) return;
-            setGateBusy(true);
-            setGateErr('');
-            const got = await store.loginWithPassword(gatePassword);
-            setGateBusy(false);
-            if (!got) setGateErr('Mật khẩu không đúng. Vui lòng kiểm tra lại.');
-            else setGatePassword('');
-          }}
-        >
-          <h1 className="font-display font-bold text-xl text-red-900">Gia phả dòng tộc</h1>
-          <p className="text-sm text-stone-600 leading-relaxed">
-            Phả đồ chỉ dành cho người trong họ. Nhập mật khẩu để vào.
-          </p>
-          <PasswordInput
-            value={gatePassword}
-            onChange={setGatePassword}
-            placeholder="Mật khẩu"
-            autoFocus
-          />
-          {gateErr && <p className="text-red-700 font-semibold text-sm">{gateErr}</p>}
-          <button
-            type="submit"
-            disabled={gateBusy || !gatePassword.trim()}
-            className="w-full py-3 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-50 text-white font-extrabold text-base tracking-wide shadow cursor-pointer transition"
-          >
-            {gateBusy ? 'ĐANG ĐĂNG NHẬP…' : 'ĐĂNG NHẬP'}
-          </button>
-          <p className="text-[11px] text-stone-500">Mật khẩu do trưởng họ giữ.</p>
-        </form>
-      </div>
+      <GuestGate
+        sessionUser={store.sessionUser}
+        loginWithPassword={store.loginWithPassword}
+        loginWithEmail={store.loginWithEmail}
+        refreshSessionRole={store.refreshSessionRole}
+        logout={store.logout}
+      />
     );
   }
 

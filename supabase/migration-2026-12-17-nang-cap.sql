@@ -360,7 +360,8 @@ begin
 
   select count(*), min(id::text)::uuid into v_count, v_id
   from auth.users
-  where raw_app_meta_data ->> 'role' = p_target;
+  where raw_app_meta_data ->> 'role' = p_target
+    and coalesce(raw_app_meta_data ->> 'account_type', '') <> 'individual';
   if v_count = 0 then
     raise exception 'Không tìm thấy tài khoản %', p_target;
   elsif v_count > 1 then
@@ -370,6 +371,7 @@ begin
   if exists (
     select 1 from auth.users
     where coalesce(raw_app_meta_data ->> 'role', '') in ('admin', 'member')
+      and coalesce(raw_app_meta_data ->> 'account_type', '') <> 'individual'
       and raw_app_meta_data ->> 'role' <> p_target
       and encrypted_password = extensions.crypt(p_new_password, encrypted_password)
   ) then

@@ -320,6 +320,8 @@ export function useGenealogyStore() {
   });
 
   const [role, setRoleState] = useState<UserRole>('guest');
+  // Người đã đăng nhập tài khoản riêng nhưng CHƯA được duyệt (role = guest, có phiên).
+  const [sessionUser, setSessionUser] = useState<{ id: string; email: string } | null>(null);
   // false tới khi Supabase đọc xong phiên đăng nhập đã lưu (tránh nháy màn hình đăng nhập).
   const [authReady, setAuthReady] = useState<boolean>(!isSupabaseConfigured);
 
@@ -421,9 +423,12 @@ export function useGenealogyStore() {
   // Lệnh 004: quyền lấy từ phiên Supabase Auth (app_metadata.role).
   useEffect(() => {
     if (!supabase) return;
-    const applySession = (session: { user?: { app_metadata?: Record<string, unknown> } } | null) => {
+    const applySession = (
+      session: { user?: { id?: string; email?: string; app_metadata?: Record<string, unknown> } } | null,
+    ) => {
       const r = session?.user?.app_metadata?.role;
       setRoleState(r === 'admin' || r === 'member' ? r : 'guest');
+      setSessionUser(session?.user?.id ? { id: session.user.id, email: session.user.email ?? '' } : null);
       if (r !== 'admin') setEditTabUnlocked(false);
     };
     supabase.auth
@@ -1484,6 +1489,38 @@ export function useGenealogyStore() {
     },
     [setRole, showToast],
   );
+
+  /** Đăng nhập tài khoản riêng (email + mật khẩu). Chưa được duyệt thì role = 'guest' nhưng vẫn có phiên. */
+  const loginWithEmail = useCallback(
+    async (email: string, password: string): Promise<{ ok: boolean; role?: UserRole; error?: string }> => {
+      if (!supabase) return { ok: false, error: 'Chưa kết nối máy chủ.' };
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error || !data.user) return { ok: false, error: 'Email hoặc mật khẩu không đúng.' };
+      const r = data.user.app_metadata?.role;
+      const gotRole: UserRole = r === 'admin' || r === 'member' ? r : 'guest';
+      setRoleState(gotRole);
+      setSessionUser({ id: data.user.id, email: data.user.email ?? email });
+      if (gotRole !== 'guest') {
+        showToast(
+          gotRole === 'admin' ? 'Đã đăng nhập quyền Quản trị viên (Admin).' : 'Đã đăng nhập quyền Thành viên dòng họ.',
+          'success',
+        );
+      }
+      return { ok: true, role: gotRole };
+    },
+    [showToast],
+  );
+
+  /** Làm mới token để nhận quyền vừa được Admin cấp (sau khi duyệt đăng ký). */
+  const refreshSessionRole = useCallback(async (): Promise<UserRole> => {
+    if (!supabase) return 'guest';
+    const { data, error } = await supabase.auth.refreshSession();
+    if (error || !data.session) return 'guest';
+    const r = data.session.user.app_metadata?.role;
+    const gotRole: UserRole = r === 'admin' || r === 'member' ? r : 'guest';
+    setRoleState(gotRole);
+    return gotRole;
+  }, []);
 
   const verifyAdminForEditTab = useCallback(
     (_password?: string): boolean => {
@@ -2636,6 +2673,9 @@ export function useGenealogyStore() {
     toast,
     showToast,
     loginWithPassword,
+    loginWithEmail,
+    refreshSessionRole,
+    sessionUser,
     verifyAdminForEditTab,
     verifyAdminPassword,
     logout,
