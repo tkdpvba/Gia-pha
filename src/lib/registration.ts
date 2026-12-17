@@ -78,17 +78,26 @@ export interface RegistrationInput {
   relation: string;
 }
 
-/** Tải ảnh CCCD (đã nén) vào kyc/<uid>/ rồi lưu hồ sơ chờ duyệt. */
+export type ProofKind = 'cccd' | 'giay-to';
+
+/** Nhãn ảnh theo tên file (hồ sơ cũ đặt tên the-1 / the-2). */
+export function proofLabel(path: string): string {
+  const name = path.split('/').pop() ?? '';
+  if (name.startsWith('giay-to') || name.startsWith('the-2')) return 'Giấy tờ chứng minh là người họ Phạm';
+  return 'CCCD';
+}
+
+/** Tải ảnh CCCD và giấy tờ chứng minh họ Phạm (đã nén) vào kyc/<uid>/ rồi lưu hồ sơ chờ duyệt. */
 export async function submitRegistration(
   userId: string,
   input: RegistrationInput,
-  files: File[],
+  files: { kind: ProofKind; file: File }[],
 ): Promise<void> {
   const sb = client();
   const paths: string[] = [];
-  for (const [i, file] of files.entries()) {
+  for (const { kind, file } of files) {
     const blob = await compressImage(file, 1800, 0.85);
-    const path = `kyc/${userId}/the-${i + 1}-${Date.now()}.jpg`;
+    const path = `kyc/${userId}/${kind}-${Date.now()}.jpg`;
     const { error } = await sb.storage
       .from(MEDIA_BUCKET)
       .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
@@ -177,13 +186,15 @@ export async function lockCccd(): Promise<void> {
 }
 
 /** Link ký hạn 2 phút cho từng ảnh (chỉ lấy được khi đã mở khóa mật khẩu cấp 2). */
-export async function getCardUrls(paths: string[]): Promise<string[]> {
+export async function getCardUrls(paths: string[]): Promise<{ path: string; url: string }[]> {
   if (paths.length === 0) return [];
   const { data, error } = await client().storage.from(MEDIA_BUCKET).createSignedUrls(paths, 120);
   if (error) throw new Error(error.message);
-  const urls = (data ?? []).map((d) => d.signedUrl ?? '').filter(Boolean);
-  if (urls.length === 0) throw new Error('Chưa mở khóa hoặc ảnh không còn trong kho.');
-  return urls;
+  const items = (data ?? [])
+    .filter((d) => d.signedUrl)
+    .map((d) => ({ path: d.path ?? '', url: d.signedUrl ?? '' }));
+  if (items.length === 0) throw new Error('Chưa mở khóa hoặc ảnh không còn trong kho.');
+  return items;
 }
 
 /** Xóa ảnh CCCD khỏi kho và xóa đường dẫn trong hồ sơ (cần đang mở khóa). */

@@ -6,6 +6,7 @@ import {
   decideRegistration,
   deleteCardImages,
   getCardUrls,
+  proofLabel,
   getPinStatus,
   listRegistrations,
   lockCccd,
@@ -38,7 +39,7 @@ export function RegistrationsPanel() {
   const [busyId, setBusyId] = useState('');
   // Hộp nhập mật khẩu cấp 2 để mở ảnh của hồ sơ nào.
   const [unlockFor, setUnlockFor] = useState<Registration | null>(null);
-  const [viewer, setViewer] = useState<{ reg: Registration; urls: string[] } | null>(null);
+  const [viewer, setViewer] = useState<{ reg: Registration; urls: { path: string; url: string }[] } | null>(null);
   const [rejectFor, setRejectFor] = useState<string>('');
   const [rejectNote, setRejectNote] = useState('');
 
@@ -152,7 +153,7 @@ export function RegistrationsPanel() {
                   className={`${btn} bg-stone-800 hover:bg-stone-900 text-white`}
                   onClick={() => (unlocked ? void openImages(r) : setUnlockFor(r))}
                 >
-                  🔒 Xem ảnh CCCD ({r.card_paths.length})
+                  🔒 Xem CCCD & giấy tờ ({r.card_paths.length})
                 </button>
               ) : (
                 <span className="text-xs text-stone-500 self-center">Không có ảnh CCCD trong kho</span>
@@ -227,7 +228,7 @@ export function RegistrationsPanel() {
           <div className="w-full max-w-3xl bg-white rounded-xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-extrabold text-base text-stone-900">CCCD — {viewer.reg.full_name}</div>
+                <div className="font-extrabold text-base text-stone-900">CCCD & giấy tờ — {viewer.reg.full_name}</div>
                 <div className="text-xs text-stone-500">
                   Tự khóa lúc {pin?.unlocked_until ? new Date(pin.unlocked_until).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '—'}. Đối chiếu họ tên với hồ sơ đăng ký.
                 </div>
@@ -238,8 +239,11 @@ export function RegistrationsPanel() {
               Họ tên đăng ký: <b>{viewer.reg.full_name}</b> • SĐT: <b>{viewer.reg.phone}</b>
             </div>
             <div className="grid gap-3">
-              {viewer.urls.map((u, i) => (
-                <img key={i} src={u} alt={`CCCD ${i + 1}`} className="w-full rounded-lg border border-stone-300" />
+              {viewer.urls.map((u) => (
+                <div key={u.path} className="space-y-1">
+                  <div className="text-xs font-bold text-stone-700">{proofLabel(u.path)}</div>
+                  <img src={u.url} alt={proofLabel(u.path)} className="w-full rounded-lg border border-stone-300" />
+                </div>
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -254,12 +258,12 @@ export function RegistrationsPanel() {
                 type="button"
                 className={`${btn} bg-red-100 hover:bg-red-200 text-red-900`}
                 onClick={() => {
-                  if (!window.confirm('Xóa vĩnh viễn ảnh CCCD của người này khỏi kho? Không thể khôi phục.')) return;
+                  if (!window.confirm('Xóa vĩnh viễn ảnh CCCD và giấy tờ của người này khỏi kho? Không thể khôi phục.')) return;
                   const reg = viewer.reg;
-                  void act(reg.user_id, async () => { await deleteCardImages(reg.user_id, reg.card_paths); setViewer(null); }, 'Đã xóa ảnh CCCD khỏi kho.');
+                  void act(reg.user_id, async () => { await deleteCardImages(reg.user_id, reg.card_paths); setViewer(null); }, 'Đã xóa ảnh CCCD và giấy tờ khỏi kho.');
                 }}
               >
-                Xóa ảnh CCCD
+                Xóa ảnh
               </button>
             </div>
           </div>
