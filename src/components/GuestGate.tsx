@@ -209,7 +209,6 @@ function RegisterForm({
   const [phone, setPhone] = useState('');
   const [relation, setRelation] = useState('');
   const [front, setFront] = useState<File | null>(null);
-  const [back, setBack] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -227,7 +226,7 @@ function RegisterForm({
       if (password !== confirm) return setErr('Hai ô mật khẩu chưa giống nhau.');
     }
     if (phone.replace(/\D/g, '').length < 9) return setErr('Vui lòng nhập số điện thoại.');
-    if (!front) return setErr('Cần ảnh mặt trước CCCD để Admin xác minh.');
+    if (!front) return setErr('Cần ảnh CCCD để Admin xác minh.');
     if (!consent) return setErr('Cần đồng ý việc thu thập ảnh CCCD để tiếp tục.');
 
     setBusy(true);
@@ -247,7 +246,7 @@ function RegisterForm({
       await submitRegistration(
         userId,
         { fullName, phone, relation },
-        [front, back].filter((f): f is File => Boolean(f)),
+        [front],
       );
       // Thành công: GuestGate sẽ chuyển sang màn hình chờ duyệt khi onBusy(false).
     } catch (e2) {
@@ -276,8 +275,7 @@ function RegisterForm({
       )}
       <input className={inputCls} type="tel" inputMode="tel" placeholder="Số điện thoại *" value={phone} onChange={(e) => setPhone(e.target.value)} />
       <input className={inputCls} placeholder="Quan hệ trong họ (vd: con ông Phạm Văn A, đời 6)" value={relation} onChange={(e) => setRelation(e.target.value)} />
-      <ImagePick label="Ảnh CCCD mặt trước" required file={front} onChange={setFront} />
-      <ImagePick label="Ảnh CCCD mặt sau" file={back} onChange={setBack} />
+      <ImagePick label="Ảnh CCCD (mặt có ảnh và họ tên)" required file={front} onChange={setFront} />
       <label className="flex items-start gap-2 text-xs text-stone-700 leading-relaxed cursor-pointer">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-4 h-4 accent-red-800 shrink-0" />
         <span>
