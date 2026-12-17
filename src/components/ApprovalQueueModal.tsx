@@ -30,7 +30,7 @@ interface ApprovalQueueModalProps {
     opts?: { disputeReason?: string },
   ) => Promise<void>;
   onReject: (req: PendingRequest) => Promise<void>;
-  onUpdatePasswords: (newAdminPass: string) => Promise<void>;
+  onUpdatePasswords: (target: 'admin' | 'member', newPass: string) => Promise<void>;
   /** Bản Nâng cấp: cài đặt nhắc giỗ qua email. */
   onUpdateReminderSettings?: (email: string, daysBefore: number, printText?: { ten_ho: string; cau_doi_trai: string; cau_doi_phai: string }) => Promise<void>;
   onClose: () => void;
@@ -60,6 +60,9 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
 
   // Password form state
   const [adminPass, setAdminPass] = useState('');
+  const [passTarget, setPassTarget] = useState<'member' | 'admin'>('member');
+  const [passConfirm, setPassConfirm] = useState('');
+  const [passBusy, setPassBusy] = useState(false);
   const [passMsg, setPassMsg] = useState('');
   // Nhắc giỗ qua email (bản Nâng cấp)
   const [reminderEmail, setReminderEmail] = useState(settings.reminder_email ?? '');
@@ -112,12 +115,24 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
   const handleSavePasswords = async (e: React.FormEvent) => {
     e.preventDefault();
     setPassMsg('');
+    if (adminPass.trim().length < 8) {
+      setPassMsg('❌ Mật khẩu mới tối thiểu 8 ký tự.');
+      return;
+    }
+    if (adminPass !== passConfirm) {
+      setPassMsg('❌ Hai lần nhập mật khẩu không giống nhau.');
+      return;
+    }
+    setPassBusy(true);
     try {
-      await onUpdatePasswords(adminPass);
+      await onUpdatePasswords(passTarget, adminPass);
       setAdminPass('');
-      setPassMsg('✅ Đã đổi mật khẩu Admin thành công!');
+      setPassConfirm('');
+      setPassMsg(`✅ Đã đổi mật khẩu ${passTarget === 'admin' ? 'Admin' : 'Thành viên'} thành công!`);
     } catch (err: any) {
       setPassMsg(`❌ ${err?.message || 'Lỗi cập nhật mật khẩu'}`);
+    } finally {
+      setPassBusy(false);
     }
   };
 
@@ -557,20 +572,47 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
               className="max-w-md mx-auto bg-white rounded-xl border border-stone-200 p-5 space-y-4 text-xs"
             >
               <div className="font-bold text-sm text-red-900 flex items-center gap-2">
-                <KeyRound className="w-4 h-4" /> Đổi mật khẩu Admin
+                <KeyRound className="w-4 h-4" /> Đổi mật khẩu đăng nhập
               </div>
               <p className="text-stone-600">
-                Đổi mật khẩu tài khoản Admin của chính bạn. Mật khẩu Thành viên do
-                quản trị đặt lại trong Supabase Dashboard.
+                App chỉ có một ô mật khẩu: mật khẩu nào khớp thì vào đúng quyền đó. Vì vậy mật khẩu Thành viên
+                và mật khẩu Admin phải KHÁC nhau (nếu trùng, ai cũng vào được quyền Admin).
               </p>
+              <div className="grid grid-cols-2 gap-2">
+                {(['member', 'admin'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setPassTarget(t)}
+                    className={`py-2 rounded-lg border font-bold cursor-pointer ${
+                      passTarget === t
+                        ? 'bg-red-800 text-white border-red-800'
+                        : 'bg-white text-stone-800 border-stone-300'
+                    }`}
+                  >
+                    {t === 'member' ? '👤 Thành viên' : '🛡️ Admin'}
+                  </button>
+                ))}
+              </div>
               <div>
                 <label className="block font-semibold text-stone-700 mb-1">
-                  Mật khẩu Admin mới (tối thiểu 6 ký tự)
+                  Mật khẩu {passTarget === 'admin' ? 'Admin' : 'Thành viên'} mới (tối thiểu 8 ký tự)
                 </label>
                 <input
                   type="password"
+                  autoComplete="new-password"
                   value={adminPass}
                   onChange={(e) => setAdminPass(e.target.value)}
+                  className="w-full px-3 py-2 border border-stone-300 rounded-lg font-mono text-sm"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-stone-700 mb-1">Nhập lại mật khẩu mới</label>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={passConfirm}
+                  onChange={(e) => setPassConfirm(e.target.value)}
                   className="w-full px-3 py-2 border border-stone-300 rounded-lg font-mono text-sm"
                 />
               </div>
@@ -579,9 +621,10 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold cursor-pointer"
+                disabled={passBusy}
+                className="w-full py-2.5 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-50 text-white font-bold cursor-pointer"
               >
-                Đổi mật khẩu
+                {passBusy ? 'Đang đổi…' : 'Đổi mật khẩu'}
               </button>
             </form>
           )}

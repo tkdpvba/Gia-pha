@@ -51,9 +51,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [busy, setBusy] = useState(false);
 
   if (!open) return null;
-  const doLogin = async (asAdmin: boolean) => {
+  const doLogin = async () => {
     setBusy(true);
-    const matched = await onLogin(password, asAdmin);
+    const matched = await onLogin(password);
     setBusy(false);
     if (!matched) {
       setErr('Mật khẩu không đúng. Vui lòng kiểm tra lại.');
@@ -65,7 +65,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   };
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void doLogin(false);
+    void doLogin();
   };
 
   return (
@@ -113,31 +113,21 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
           <div>
             <label className="block font-bold text-stone-700 mb-1">
-              Nhập mật khẩu Thành viên:
+              Nhập mật khẩu:
             </label>
             <PasswordInput
               value={password}
               onChange={setPassword}
-              placeholder="Nhập mật khẩu để nâng quyền..."
+              placeholder="Nhập mật khẩu..."
               autoFocus
             />
             {err && <p className="text-red-700 font-semibold mt-1.5">{err}</p>}
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-[11px] text-stone-600 bg-amber-50/70 p-3 rounded-xl border border-amber-200">
-            <div>
-              <strong className="text-stone-900 flex items-center gap-1">
-                <UserCheck className="w-3.5 h-3.5 text-emerald-700" /> Thành viên
-              </strong>
-              <span>Đề xuất sửa/thêm người mới vào hàng chờ duyệt.</span>
-            </div>
-            <div>
-              <strong className="text-stone-900 flex items-center gap-1">
-                <Shield className="w-3.5 h-3.5 text-red-800" /> Admin
-              </strong>
-              <span>Duyệt FIFO, Xuất/Nhập CSV-JSON, Sửa & Nối nhánh.</span>
-            </div>
-          </div>
+          <p className="text-[11px] text-stone-600 bg-amber-50/70 p-3 rounded-xl border border-amber-200">
+            Chỉ cần một mật khẩu: mật khẩu Thành viên vào quyền Thành viên (xem, đề xuất, xác nhận),
+            mật khẩu Admin vào quyền Quản trị.
+          </p>
 
           <div className="flex justify-end gap-2">
             <button
@@ -148,19 +138,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               Đóng
             </button>
             <button
-              type="button"
-              disabled={busy}
-              onClick={() => void doLogin(true)}
-              className="px-4 py-2 rounded-xl border border-red-800 text-red-800 hover:bg-red-50 font-bold cursor-pointer disabled:opacity-50"
-            >
-              Đăng nhập Admin
-            </button>
-            <button
               type="submit"
               disabled={busy}
               className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold cursor-pointer disabled:opacity-50"
             >
-              {busy ? 'Đang đăng nhập…' : 'Đăng nhập Thành viên'}
+              {busy ? 'Đang đăng nhập…' : 'ĐĂNG NHẬP'}
             </button>
           </div>
         </form>

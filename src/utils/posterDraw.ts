@@ -16,6 +16,24 @@ export interface PosterTextSettings { ten_ho?: string; cau_doi_trai?: string; ca
 export const DEFAULT_COUPLET_LEFT = 'Phúc Đức Tổ Tiên Gieo Trồng Từ Kiếp Trước';
 export const DEFAULT_COUPLET_RIGHT = 'Nhân Tâm Con Cháu Bồi Đắp Mãi Về Sau';
 // Ảnh nền trống chữ (017): app tự viết cuộn thư + câu đối đúng vị trí cuộn thư và cột câu đối.
+/** Đường bao chữ nhật bo góc (mm), tự dựng bằng arc để chạy cả trên canvas trình duyệt lẫn Node. */
+export function roundedRectPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.arcTo(x + w, y, x + w, y + rr, rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.arcTo(x + w, y + h, x + w - rr, y + h, rr);
+  ctx.lineTo(x + rr, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rr, rr);
+  ctx.lineTo(x, y + rr);
+  ctx.arcTo(x, y, x + rr, y, rr);
+  ctx.closePath();
+}
+
+/** Màu và nét vạch chia giữa các người trong một ô (chồng / vợ, người này / người kia). */
+export const DIVIDER_STYLE = { color: '#a8956a', width: 0.45, dash: [1.6, 1.1] as number[] };
+
 export function drawPosterTitle(ctx: Ctx, members: Member[], text?: PosterTextSettings) {
   const root = [...members].sort((a, b) => a.doi - b.doi)[0];
   const surname = (text?.ten_ho?.trim() || (root?.ho_ten ?? '').trim().split(/\s+/)[0] || '').toUpperCase();
@@ -74,7 +92,9 @@ export function drawPoster(
   };
 
   // Line gấp khúc vuông góc, vẽ trước ô. Nét 1,2mm đỏ đậm; nối theo mẹ đứt nét cam.
-  ctx.lineCap = 'square';
+  // Đầu nét tròn cho gọn mắt khi in lớn.
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   for (const line of layout.lines) {
     ctx.beginPath();
     for (const seg of line.segments) {
@@ -100,12 +120,12 @@ export function drawPoster(
     ctx.strokeStyle = '#b91c1c';
     ctx.lineWidth = box.doi <= 4 ? 0.7 : 0.5;
     ctx.beginPath();
-    ctx.rect(box.x, box.y, box.w, box.h);
+    roundedRectPath(ctx, box.x, box.y, box.w, box.h, 1.2);
     ctx.fill();
     ctx.stroke();
     if (box.kind === 'block') {
-      ctx.strokeStyle = '#d6d3d1';
-      ctx.lineWidth = 0.35;
+      ctx.strokeStyle = DIVIDER_STYLE.color;
+      ctx.lineWidth = DIVIDER_STYLE.width;
       for (let i = 1; i < box.personTops.length; i++) {
         const y = box.personTops[i] - 1;
         ctx.beginPath();
@@ -117,8 +137,23 @@ export function drawPoster(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     let cursor = box.y + 2; // đệm trên 2mm khớp linesHeightMm
+    let lineIdx = 0;
     for (const line of box.textLines) {
       cursor += line.gapBeforeMm;
+      // Vạch chia mảnh giữa chồng và từng người vợ trong cùng ô.
+      if (lineIdx > 0 && line.kind === 'wife' && line.gapBeforeMm > 0) {
+        const dy = cursor - line.gapBeforeMm / 2;
+        ctx.save();
+        ctx.strokeStyle = DIVIDER_STYLE.color;
+        ctx.lineWidth = DIVIDER_STYLE.width;
+        ctx.setLineDash(DIVIDER_STYLE.dash);
+        ctx.beginPath();
+        ctx.moveTo(box.x + 3, dy);
+        ctx.lineTo(box.x + box.w - 3, dy);
+        ctx.stroke();
+        ctx.restore();
+      }
+      lineIdx += 1;
       const person = byId.get(line.memberId);
       const color =
         line.kind === 'placeholder' ? '#e60000'

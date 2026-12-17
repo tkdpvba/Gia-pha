@@ -4,7 +4,7 @@ import { CSV_COLUMNS, FIELD_LABELS, Member, isSpouseRole } from '../types/geneal
 import { ChangeContextFields } from './ChangeContextFields';
 import { canSaveWithChangeContext } from '../utils/changeLog';
 import { newBlockingIssues } from '../utils/dataRules.mjs';
-import { DataRuleGate, allBypassed, bypassNoteFromReasons } from './DataRuleGate';
+import { DataRuleGate, allBypassed, bypassNoteFromReasons, dataIssueKey } from './DataRuleGate';
 
 interface AdminDirectEditModalProps {
   open: boolean;
@@ -23,6 +23,8 @@ interface AdminDirectEditModalProps {
     ctx: { confirmedBy: string; changedBy: string },
   ) => Promise<void>;
   onClose: () => void;
+  /** Chế độ xây gia phả ban đầu: không bắt điền tên/người xác nhận, tự bỏ qua lỗi Chặn (ghi nhật ký). */
+  quickBuild?: boolean;
 }
 
 export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
@@ -35,6 +37,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   onSave,
   onDelete,
   onClose,
+  quickBuild = false,
 }) => {
   const [draft, setDraft] = useState<Member | null>(null);
   const [saving, setSaving] = useState(false);
@@ -90,22 +93,29 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
     ? [...allMembers, cleanDraft]
     : allMembers.map((m) => (m.id === cleanDraft.id ? cleanDraft : m));
   const gateIssues = newBlockingIssues(allMembers, proposedMembers, { skipRules: ['R5a'] });
-  const gateOk = allBypassed(gateIssues, bypassReasons);
+  // Chế độ xây ban đầu: lý do bỏ qua tự điền, tên người sửa/người xác nhận có mặc định.
+  const effReasons: Record<string, string> = quickBuild
+    ? Object.fromEntries(gateIssues.map((i) => [dataIssueKey(i), 'Chế độ xây gia phả ban đầu']))
+    : bypassReasons;
+  const effEditor = editorName.trim() || (quickBuild ? 'Admin' : '');
+  const effConfirmedBy = confirmedBy.trim() || (quickBuild ? 'Admin xây dựng ban đầu' : '');
+  const ctxOk = canSaveWithChangeContext(effEditor, effConfirmedBy);
+  const gateOk = allBypassed(gateIssues, effReasons);
   const confirmedByWithBypass =
     gateIssues.length > 0
-      ? `${bypassNoteFromReasons(gateIssues, bypassReasons)} ${confirmedBy.trim()}`
-      : confirmedBy.trim();
+      ? `${bypassNoteFromReasons(gateIssues, effReasons)} ${effConfirmedBy}`
+      : effConfirmedBy;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft.id.trim() || !draft.ho_ten.trim()) return;
-    if (!canSaveWithChangeContext(editorName, confirmedBy) || !gateOk) return;
+    if (!ctxOk || !gateOk) return;
     setSaving(true);
     try {
       await onSave(
         cleanDraft,
         isNew ? `Thêm mới ${draft.ho_ten}` : `Sửa trực tiếp ${draft.ho_ten}`,
-        { confirmedBy: confirmedByWithBypass, changedBy: editorName.trim() },
+        { confirmedBy: confirmedByWithBypass, changedBy: effEditor },
       );
       onClose();
     } finally {
@@ -122,7 +132,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
               {isNew ? '➕ Thêm Thành Viên Mới (Admin)' : `🛠️ Admin Sửa Trực Tiếp: ${draft.ho_ten}`}
             </h2>
             <p className="text-xs text-amber-200/90">
-              Chỉnh sửa toàn bộ 23 cột chuẩn CSV • Hỗ trợ nút Hoàn tác (Undo)
+              Chỉnh sửa toàn bộ cột chuẩn CSV + biệt danh, nơi an táng, bản đồ • Hỗ trợ nút Hoàn tác (Undo)
             </p>
           </div>
           <button
@@ -135,17 +145,26 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-          <ChangeContextFields
-            editorName={editorName}
-            onEditorNameChange={onEditorNameChange}
-            confirmedBy={confirmedBy}
-            onConfirmedByChange={setConfirmedBy}
-          />
-          <DataRuleGate
-            issues={gateIssues}
-            reasons={bypassReasons}
-            onReasonsChange={setBypassReasons}
-          />
+          {quickBuild ? (
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 font-semibold">
+              ⚡ Đang ở chế độ xây gia phả ban đầu: lưu thẳng, không cần điền người xác nhận
+              {gateIssues.length > 0 ? ` (có ${gateIssues.length} cảnh báo dữ liệu, sẽ tự ghi vào nhật ký)` : ''}.
+            </div>
+          ) : (
+            <>
+              <ChangeContextFields
+                editorName={editorName}
+                onEditorNameChange={onEditorNameChange}
+                confirmedBy={confirmedBy}
+                onConfirmedByChange={setConfirmedBy}
+              />
+              <DataRuleGate
+                issues={gateIssues}
+                reasons={bypassReasons}
+                onReasonsChange={setBypassReasons}
+              />
+            </>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {CSV_COLUMNS.filter((col) => col !== 'id').map((col) => {
               const label = FIELD_LABELS[col];
@@ -384,6 +403,27 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                 </div>
               );
             })}
+            {(
+              [
+                ['biet_danh', 'Biệt danh / tên thường gọi', 'vd: Cu Tí, ông Ba Lò Rèn', false],
+                ['noi_an_tang', 'Nơi an táng', 'vd: Nghĩa trang xã A, huyện B', false],
+                ['link_ban_do', 'Link bản đồ phần mộ', 'Dán link Google Maps (chia sẻ vị trí)', true],
+              ] as const
+            ).map(([col, label, ph, full]) => (
+              <div key={col} className={full ? 'sm:col-span-3' : 'sm:col-span-1'}>
+                <label className="block font-bold text-stone-700 mb-1">{label}</label>
+                <input
+                  type={col === 'link_ban_do' ? 'url' : 'text'}
+                  inputMode={col === 'link_ban_do' ? 'url' : undefined}
+                  value={String(draft[col] ?? '')}
+                  placeholder={ph}
+                  onChange={(e) =>
+                    setDraft((prev) => (prev ? { ...prev, [col]: e.target.value } : prev))
+                  }
+                  className="w-full px-2.5 py-1.5 border rounded-lg bg-white border-stone-300"
+                />
+              </div>
+            ))}
           </div>
 
           <div className="pt-3 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
@@ -393,16 +433,16 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                   <span className="text-rose-800 font-bold">Xác nhận xóa thẻ này?</span>
                   <button
                     type="button"
-                    disabled={!canSaveWithChangeContext(editorName, confirmedBy)}
+                    disabled={!ctxOk}
                     title={
-                      canSaveWithChangeContext(editorName, confirmedBy)
+                      ctxOk
                         ? undefined
                         : 'Cần điền "Bạn là ai" và "Người xác nhận / nguồn" để ghi nhật ký xóa'
                     }
                     onClick={async () => {
                       await onDelete(draft.id, {
-                        confirmedBy: confirmedBy.trim(),
-                        changedBy: editorName.trim(),
+                        confirmedBy: effConfirmedBy,
+                        changedBy: effEditor,
                       });
                       onClose();
                     }}
@@ -441,9 +481,9 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={saving || !canSaveWithChangeContext(editorName, confirmedBy) || !gateOk}
+                disabled={saving || !ctxOk || !gateOk}
                 title={
-                  canSaveWithChangeContext(editorName, confirmedBy)
+                  ctxOk
                     ? undefined
                     : 'Cần điền "Bạn là ai" và "Người xác nhận / nguồn" để ghi nhật ký sửa'
                 }

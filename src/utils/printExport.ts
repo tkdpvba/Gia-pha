@@ -4,6 +4,7 @@ import { POSTER_FONTS } from './posterFonts';
 import { drawPoster } from './posterDraw';
 import { layoutRowPoster, measureRowPoster, type RowLayoutOptions } from './posterRowLayout';
 import { drawRowPoster } from './posterRowDraw';
+import { isIOSDevice, isMobileOrIOS } from './device';
 import {
   AVATAR_PRIMARY_PX,
   AVATAR_WIFE_PX,
@@ -1015,6 +1016,101 @@ export function downloadCanvasPng(canvas: HTMLCanvasElement, fileName: string) {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   }, 'image/png');
+}
+
+/** Mục tiêu dung lượng ảnh xuất (~10MB). */
+export const JPEG_TARGET_BYTES = 10 * 1000 * 1000;
+
+/**
+ * Bề ngang ảnh xuất theo thiết bị: khổ 240×120cm tỉ lệ 2:1.
+ * Máy tính 7200×3600 (26MP), Android 6000×3000 (18MP), iPhone/iPad 4800×2400 (11,5MP)
+ * để trình duyệt di động không hết bộ nhớ canvas; vẫn quá đủ nét cho in khổ lớn (xem từ xa).
+ */
+export function posterExportWidth(): number {
+  if (isIOSDevice()) return 4800;
+  if (isMobileOrIOS()) return 6000;
+  return 7200;
+}
+
+function canvasToBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', quality));
+}
+
+/**
+ * Nén canvas thành JPEG sát mục tiêu dung lượng: tìm chất lượng cao nhất mà file
+ * không vượt targetBytes (tối đa 7 lần nén; chất lượng sàn 0,55 để không vỡ nét).
+ * Trả về blob null nếu trình duyệt không xuất được canvas (hết bộ nhớ → ảnh trắng/null).
+ */
+export async function encodeJpegWithinSize(
+  canvas: HTMLCanvasElement,
+  targetBytes: number = JPEG_TARGET_BYTES,
+): Promise<{ blob: Blob | null; quality: number }> {
+  let lo = 0.55;
+  let hi = 0.95;
+  let best: { blob: Blob; quality: number } | null = null;
+  // Thử thẳng chất lượng cao: ảnh đơn giản có thể đã dưới mục tiêu.
+  const first = await canvasToBlob(canvas, hi);
+  if (!first) return { blob: null, quality: 0 };
+  if (first.size <= targetBytes) return { blob: first, quality: hi };
+  let smallest = { blob: first, quality: hi };
+  for (let i = 0; i < 6; i++) {
+    const q = (lo + hi) / 2;
+    const b = await canvasToBlob(canvas, q);
+    if (!b) break;
+    if (b.size < smallest.blob.size) smallest = { blob: b, quality: q };
+    if (b.size <= targetBytes) {
+      best = { blob: b, quality: q };
+      lo = q; // còn dư chỗ: thử chất lượng cao hơn
+      if (targetBytes - b.size < targetBytes * 0.06) break; // đã sát ~10MB
+    } else {
+      hi = q;
+    }
+  }
+  const pick = best ?? smallest;
+  return { blob: pick.blob, quality: pick.quality };
+}
+
+/** Tải một blob về máy (điện thoại Android/Chrome lưu vào thư mục Tải xuống). */
+export function downloadBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/**
+ * Vẽ bản in rồi xuất JPEG ~10MB. Nếu máy không đủ bộ nhớ (canvas lỗi) thì tự giảm cỡ
+ * 25% rồi thử lại, tối đa 3 lần. Trả về ảnh + kích thước thực dùng.
+ */
+export async function renderPosterJpeg(
+  render: (members: Member[], opts?: PosterOptions) => Promise<{ canvas: HTMLCanvasElement; label: string }>,
+  members: Member[],
+  opts: PosterOptions,
+  onStatus?: (text: string) => void,
+): Promise<{ blob: Blob; quality: number; width: number; height: number; label: string }> {
+  let width = opts.targetWidth ?? posterExportWidth();
+  let lastErr = 'Máy không đủ bộ nhớ để vẽ ảnh khổ lớn.';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      onStatus?.(`Đang vẽ ảnh ${width}px…`);
+      const r = await render(members, { ...opts, targetWidth: width });
+      onStatus?.('Đang nén JPEG (~10MB)…');
+      const enc = await encodeJpegWithinSize(r.canvas);
+      if (enc.blob && enc.blob.size > 200_000) {
+        return { blob: enc.blob, quality: enc.quality, width: r.canvas.width, height: r.canvas.height, label: r.label };
+      }
+      lastErr = 'Máy không xuất được ảnh cỡ này.';
+    } catch (err) {
+      if (err instanceof Error && /font/i.test(err.message)) throw err;
+      lastErr = err instanceof Error ? err.message : lastErr;
+    }
+    width = Math.floor(width * 0.75);
+  }
+  throw new Error(lastErr);
 }
 
 // --- Bản in khổ lớn 120×240 (lệnh CL 011 lần 3) ---------------------------

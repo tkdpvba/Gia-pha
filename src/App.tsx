@@ -39,6 +39,7 @@ import { PrintModal } from './components/PrintModal';
 import { ProposalModal } from './components/ProposalModal';
 import { StatisticsModal } from './components/StatisticsModal';
 import { ConfirmationPage } from './components/ConfirmationPage';
+import { PasswordInput } from './components/PasswordInput';
 import { ConfirmationListModal } from './components/ConfirmationListModal';
 import type { FinalExportReason } from './components/FinalExportSection';
 import { SymbolLegend } from './components/SymbolBadges';
@@ -105,6 +106,9 @@ export function App() {
 
   // Modals state
   const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [gatePassword, setGatePassword] = useState('');
+  const [gateErr, setGateErr] = useState('');
+  const [gateBusy, setGateBusy] = useState(false);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [lunarModalOpen, setLunarModalOpen] = useState(false);
   const [statsModalOpen, setStatsModalOpen] = useState(false);
@@ -195,7 +199,9 @@ export function App() {
           m.ngay_gio_am.toLocaleLowerCase('vi-VN').includes(q) ||
           m.nghe_nghiep.toLocaleLowerCase('vi-VN').includes(q) ||
           m.dia_chi.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.ghi_chu.toLocaleLowerCase('vi-VN').includes(q)
+          m.ghi_chu.toLocaleLowerCase('vi-VN').includes(q) ||
+          (m.biet_danh ?? '').toLocaleLowerCase('vi-VN').includes(q) ||
+          (m.noi_an_tang ?? '').toLocaleLowerCase('vi-VN').includes(q)
       )
       .slice(0, 25);
   }, [searchQuery, store.members]);
@@ -430,9 +436,18 @@ export function App() {
     });
   };
 
-  // Password gate: guests must enter the member/admin password before seeing
-  // any genealogy data (tree, stats, search, calendars). Passwords are checked
-  // client-side by the store (serverless auth is a later step).
+  // Đang đọc phiên đăng nhập đã lưu: chưa vẽ gì để khỏi nháy màn hình đăng nhập.
+  if (!store.authReady) {
+    return (
+      <div className="h-dvh w-screen flex items-center justify-center bg-[#f7ead0] text-stone-700 text-sm">
+        Đang kiểm tra đăng nhập…
+      </div>
+    );
+  }
+
+  // Cổng đăng nhập: khách chưa đăng nhập không thấy bất cứ dữ liệu gia phả nào
+  // (máy chủ cũng không trả dữ liệu cho khách). Chỉ một ô mật khẩu + một nút
+  // ĐĂNG NHẬP; mật khẩu nào đúng thì vào đúng quyền đó (Admin hoặc Thành viên).
   if (store.role === 'guest') {
     return (
       <div className="h-dvh w-screen flex flex-col items-center justify-center overflow-hidden bg-[#f7ead0] text-stone-900 px-4">
@@ -443,32 +458,39 @@ export function App() {
             className="w-full h-auto rounded-xl shadow-lg border-2 border-amber-700/40"
           />
         </div>
-        <div className="mt-6 max-w-md w-full bg-white/85 backdrop-blur border border-amber-900/25 rounded-2xl shadow-xl p-6 text-center">
-          <h1 className="font-display font-bold text-xl text-red-900">
-            Gia phả dòng tộc
-          </h1>
-          <p className="mt-2 text-sm text-stone-600 leading-relaxed">
-            Phả đồ chỉ dành cho người trong họ. Vui lòng nhập mật khẩu Thành viên
-            hoặc Quản trị để xem thông tin gia phả và chỉnh sửa.
+        <form
+          className="mt-6 max-w-md w-full bg-white/85 backdrop-blur border border-amber-900/25 rounded-2xl shadow-xl p-6 text-center space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (gateBusy) return;
+            setGateBusy(true);
+            setGateErr('');
+            const got = await store.loginWithPassword(gatePassword);
+            setGateBusy(false);
+            if (!got) setGateErr('Mật khẩu không đúng. Vui lòng kiểm tra lại.');
+            else setGatePassword('');
+          }}
+        >
+          <h1 className="font-display font-bold text-xl text-red-900">Gia phả dòng tộc</h1>
+          <p className="text-sm text-stone-600 leading-relaxed">
+            Phả đồ chỉ dành cho người trong họ. Nhập mật khẩu để vào.
           </p>
+          <PasswordInput
+            value={gatePassword}
+            onChange={setGatePassword}
+            placeholder="Mật khẩu"
+            autoFocus
+          />
+          {gateErr && <p className="text-red-700 font-semibold text-sm">{gateErr}</p>}
           <button
-            type="button"
-            onClick={() => setLoginModalOpen(true)}
-            className="mt-4 w-full py-2.5 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold text-sm shadow cursor-pointer transition"
+            type="submit"
+            disabled={gateBusy || !gatePassword.trim()}
+            className="w-full py-3 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-50 text-white font-extrabold text-base tracking-wide shadow cursor-pointer transition"
           >
-            Nhập mật khẩu để xem gia phả
+            {gateBusy ? 'ĐANG ĐĂNG NHẬP…' : 'ĐĂNG NHẬP'}
           </button>
-          <p className="mt-3 text-[11px] text-stone-500">
-            Mật khẩu do trưởng họ giữ. Đăng xuất sẽ khóa lại phả đồ.
-          </p>
-        </div>
-        <LoginModal
-          open={loginModalOpen}
-          currentRole={store.role}
-          onLogin={store.loginWithPassword}
-          onLogout={store.logout}
-          onClose={() => setLoginModalOpen(false)}
-        />
+          <p className="text-[11px] text-stone-500">Mật khẩu do trưởng họ giữ.</p>
+        </form>
       </div>
     );
   }
@@ -1148,6 +1170,8 @@ export function App() {
           undoStack={store.undoStack}
           editorName={store.editorName}
           onEditorNameChange={store.setEditorName}
+          quickBuild={store.quickBuild}
+          onQuickBuildChange={store.setQuickBuild}
           onCommitCompared={(plan, label, ctx, consumeUndo) =>
             store.commitComparedChanges({
               plan,
@@ -1390,6 +1414,7 @@ export function App() {
             isNew={directEditState.isNew}
             editorName={store.editorName}
             onEditorNameChange={store.setEditorName}
+            quickBuild={store.quickBuild}
             onSave={(updated, label, ctx) =>
               store.adminUpdateMembers([updated], label, false, ctx)
             }

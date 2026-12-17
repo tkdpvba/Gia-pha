@@ -27,7 +27,9 @@ import {
   hostRoleFor,
 } from '../types/genealogy';
 import { CompareChangesModal } from './CompareChangesModal';
-import { buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
+import { applySelectedDiff, buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
+import { newBlockingIssues } from '../utils/dataRules.mjs';
+import { bypassNoteFromReasons, dataIssueKey } from './DataRuleGate';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
 import { VersionConflictError } from '../hooks/useGenealogyStore';
 import { detectDataWarnings } from '../utils/genealogyRules';
@@ -57,6 +59,9 @@ interface AdminBranchEditorTabProps {
   generateNextMemberId: (doi: number, vaiTro: Member['vai_tro'], husbandId?: string) => string;
   /** Bản Nâng cấp: member_id → URL ảnh đại diện. */
   avatarUrls?: Map<string, string>;
+  /** Chế độ xây gia phả ban đầu: lưu thẳng, không mở bảng So sánh. */
+  quickBuild?: boolean;
+  onQuickBuildChange?: (on: boolean) => void;
 }
 
 const EXCEL_EDIT_COLUMNS: CsvColumnKey[] = [
@@ -98,6 +103,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   onOpenDirectEditModal,
   generateNextMemberId,
   avatarUrls,
+  quickBuild = false,
+  onQuickBuildChange,
 }) => {
   const [passErr, setPassErr] = useState('');
 
@@ -267,6 +274,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   // Ngữ cảnh nhật ký cho mọi lần ghi trong tab; thiếu ô bắt buộc thì chặn
   // thao tác kèm nhắc rõ (nút Lưu Excel bị khóa, nối/ngắt báo nhắc).
   const guardChangeContext = (): boolean => {
+    if (quickBuild) return true;
     if (canSaveWithChangeContext(editorName, confirmedBy)) return true;
     alert(changeContextLockReason(editorName, confirmedBy));
     return false;
@@ -291,6 +299,41 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     const diff = buildMemberDiff(members, proposed, { mode });
     if (diff.totalChanges === 0) {
       alert('0 thay đổi so với dữ liệu hiện tại — không cần lưu.');
+      return;
+    }
+    // Chế độ xây ban đầu: ghi thẳng mọi thay đổi, không mở bảng So sánh. Lỗi Chặn tự
+    // bỏ qua kèm ghi nhật ký; thao tác vẫn hoàn tác được bằng nút Hoàn tác.
+    if (quickBuild && (opts.source ?? 'admin_direct') !== 'undo') {
+      try {
+        const all = new Set(diff.cells.map((c) => c.key));
+        const plan = applySelectedDiff(members, proposed, diff, all);
+        const deleteSet = new Set(plan.deleteIds);
+        const written = new Map(plan.rowsToWrite.map((r) => [r.id, r]));
+        const resulting = members
+          .filter((m) => !deleteSet.has(m.id))
+          .map((m) => written.get(m.id) ?? m);
+        for (const row of plan.rowsToWrite) if (!members.some((m) => m.id === row.id)) resulting.push(row);
+        const issues = newBlockingIssues(members, resulting, { skipRules: ['R5a'] });
+        if (issues.length > 0) {
+          const reasons = Object.fromEntries(
+            issues.map((i) => [dataIssueKey(i), 'Chế độ xây gia phả ban đầu']),
+          );
+          plan.bypassNote = bypassNoteFromReasons(issues, reasons);
+        }
+        await onCommitCompared(
+          plan,
+          label,
+          {
+            source: opts.source ?? 'admin_direct',
+            confirmedBy: confirmedBy.trim() || 'Admin xây dựng ban đầu',
+            changedBy: editorName.trim() || 'Admin',
+          },
+          opts.consumeUndo ?? false,
+        );
+        opts.afterConfirm?.();
+      } catch (err: any) {
+        alert(err?.message || 'Không lưu được. Vui lòng thử lại.');
+      }
       return;
     }
     const involvedIds = [...new Set(diff.cells.map((c) => c.memberId))];
@@ -853,14 +896,37 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       </div>
 
       {/* Nhật ký sửa: hai ô bắt buộc cho bảng Excel + nối/ngắt nhánh */}
-      <div className="px-3 sm:px-5 py-2 bg-white border-b border-stone-200 text-xs shrink-0">
-        <ChangeContextFields
-          compact
-          editorName={editorName}
-          onEditorNameChange={onEditorNameChange}
-          confirmedBy={confirmedBy}
-          onConfirmedByChange={setConfirmedBy}
-        />
+      <div className="px-3 sm:px-5 py-2 bg-white border-b border-stone-200 text-xs shrink-0 space-y-2">
+        {onQuickBuildChange && (
+          <label
+            className={`flex items-start gap-2.5 rounded-xl border px-3 py-2 cursor-pointer ${
+              quickBuild ? 'bg-emerald-50 border-emerald-400' : 'bg-stone-50 border-stone-300'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={quickBuild}
+              onChange={(e) => onQuickBuildChange(e.target.checked)}
+              className="mt-0.5 w-5 h-5 accent-emerald-700 cursor-pointer"
+            />
+            <span className="min-w-0">
+              <strong className="text-stone-900 text-sm">⚡ Chế độ xây gia phả ban đầu (lưu thẳng, không cần duyệt)</strong>
+              <span className="block text-stone-600">
+                Bật: sửa/nối/thêm người là ghi ngay, không hiện bảng So sánh, không bắt điền người xác nhận,
+                lỗi dữ liệu tự ghi vào nhật ký. Vẫn có nút Hoàn tác. Xây xong nên tắt để quay về chế độ kiểm soát chặt.
+              </span>
+            </span>
+          </label>
+        )}
+        {!quickBuild && (
+          <ChangeContextFields
+            compact
+            editorName={editorName}
+            onEditorNameChange={onEditorNameChange}
+            confirmedBy={confirmedBy}
+            onConfirmedByChange={setConfirmedBy}
+          />
+        )}
       </div>
 
       {/* Sức khỏe dữ liệu R1–R8 (mục 3): đếm theo quy tắc, bấm ra danh sách */}

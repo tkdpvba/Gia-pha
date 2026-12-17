@@ -127,6 +127,53 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     [members, collapsedIds, focusedRootId, editableMode, avatarIds]
   );
 
+  // Đường kim vàng: chạm vào một ô thì vẽ đường vàng từ ô đó ngược lên Cụ Tổ,
+  // các cụ trên đường đi cũng sáng viền vàng. Giữ nguyên cho tới khi chạm ô khác hoặc bấm Tắt.
+  const [goldFromId, setGoldFromId] = useState<string | null>(null);
+  const gold = useMemo(() => {
+    if (!goldFromId) return null;
+    const byId = new Map(members.map((m) => [m.id, m]));
+    // Quy mọi người (vợ, con rể, con gái gộp chung ô) về người chính của ô.
+    const primaryOf = (id: string): Member | null => {
+      const direct = layout.cardById.get(id);
+      if (direct) return direct.member;
+      for (const c of layout.cards) {
+        if ((c.mergedDaughters ?? []).some((d) => d.id === id)) return c.member;
+      }
+      return null;
+    };
+    const start = primaryOf(goldFromId);
+    if (!start) return null;
+    const connById = new Map(layout.connectors.map((c) => [c.id, c]));
+    const chain: Member[] = [start];
+    const points: string[] = [];
+    const guard = new Set<string>([start.id]);
+    let cur: Member = start;
+    while (cur.id_bo) {
+      const parent = byId.get(cur.id_bo);
+      if (!parent || guard.has(parent.id)) break;
+      const pPrimary = primaryOf(parent.id);
+      if (!pPrimary) break;
+      const cdrop = connById.get(`cdrop-${pPrimary.id}-${cur.id}`);
+      const pdrop = connById.get(`pdrop-${pPrimary.id}`);
+      if (!cdrop || !pdrop) break;
+      // ô con (mép trên) -> điểm rẽ ở thanh ngang -> lên mép dưới ô cha.
+      points.push(
+        `M ${cdrop.x2} ${cdrop.y2} L ${cdrop.x1} ${cdrop.y1} L ${pdrop.x2} ${pdrop.y2} L ${pdrop.x1} ${pdrop.y1}`,
+      );
+      guard.add(pPrimary.id);
+      chain.push(pPrimary);
+      cur = pPrimary;
+    }
+    if (chain.length < 2) return { path: '', ids: new Set<string>(), rootName: start.ho_ten, count: 0 };
+    return {
+      path: points.join(' '),
+      ids: new Set(chain.map((m) => m.id)),
+      rootName: chain[chain.length - 1].ho_ten,
+      count: chain.length - 1,
+    };
+  }, [goldFromId, layout, members]);
+
   const [transform, setTransform] = useState({ x: 40, y: 30, scale: 1 });
   const scaleClass = (vw: number) => (vw < 640 ? 'phone' : vw < 1024 ? 'tablet' : 'pc');
   const savedScale = (vw: number): number | null => {
@@ -708,6 +755,28 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
         </button>
       </div>
 
+      {gold && (
+        <div className="absolute left-3 bottom-3 z-30 max-w-[78%] flex items-center gap-2 rounded-xl bg-amber-50/95 border-2 border-amber-400 shadow-lg px-3 py-2 text-sm text-stone-900">
+          <span aria-hidden>✨</span>
+          <span className="min-w-0">
+            {gold.count > 0 ? (
+              <>
+                Đường vàng về <strong>{gold.rootName}</strong> ({gold.count} đời)
+              </>
+            ) : (
+              <>Đây là gốc cây, không có đời trên</>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => setGoldFromId(null)}
+            className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-amber-400 font-bold text-amber-900 cursor-pointer"
+          >
+            Tắt
+          </button>
+        </div>
+      )}
+
       {/* Main Pannable & Zoomable Viewport */}
       <div
         ref={containerRef}
@@ -780,6 +849,24 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
                 />
               );
             })}
+            {gold && gold.path && (
+              <g>
+                {/* quầng sáng mềm, rồi lõi vàng kim sáng chạy dọc đường */}
+                <path d={gold.path} fill="none" stroke="#fde68a" strokeOpacity={0.55} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
+                <path d={gold.path} fill="none" stroke="#b45309" strokeWidth={5.5} strokeLinecap="round" strokeLinejoin="round" />
+                <path d={gold.path} fill="none" stroke="#fbbf24" strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" />
+                <path
+                  d={gold.path}
+                  fill="none"
+                  stroke="#fffbeb"
+                  strokeWidth={1.6}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray="10 16"
+                  className="gold-flow"
+                />
+              </g>
+            )}
           </svg>
 
           {/* Positioned Member Cards */}
@@ -797,6 +884,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
                 (card.mergedDaughters ?? []).some((d) => d.id === highlightedMemberId) ||
                 card.wives.some((w) => w.id === highlightedMemberId)
               }
+              onGoldPath={Boolean(gold && gold.ids.has(card.member.id))}
               isDimmed={
                 matchingFilterIds !== null &&
                 ![
@@ -823,6 +911,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
               onClickCard={(member) => {
                 if (dragStateRef.current.moved) return;
                 if (Date.now() < suppressClickUntilRef.current) return;
+                setGoldFromId(member.id);
                 const lastTap = lastTapRef.current;
                 if (lastTap && Date.now() - lastTap.t < 350 && !editableMode) {
                   if (pendingSelectRef.current) clearTimeout(pendingSelectRef.current);
@@ -875,6 +964,8 @@ function XacNhanBadge({ member }: { member: Member }) {
 
 interface OrgMemberCardProps {
   card: PositionedCard;
+  /** Ô nằm trên đường kim vàng về Cụ Tổ. */
+  onGoldPath?: boolean;
   isSelected: boolean;
   isHighlighted: boolean;
   isDimmed: boolean;
@@ -906,6 +997,7 @@ interface OrgMemberCardProps {
 const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
   ({
     card,
+    onGoldPath = false,
     isSelected,
     isHighlighted,
     isDimmed,
@@ -1037,7 +1129,9 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
         } ${roleTheme.bg} ${isDimmed ? 'opacity-25' : 'opacity-100'} ${
           isSelected
             ? 'ring-4 ring-amber-400 shadow-lg z-10'
-            : isHighlighted
+            : onGoldPath
+              ? 'ring-[3px] ring-amber-400 shadow-[0_0_14px_rgba(251,191,36,0.85)] z-10'
+              : isHighlighted
               ? 'ring-4 ring-amber-500 animate-pulse shadow-xl z-10'
               : 'hover:shadow-md'
         } ${

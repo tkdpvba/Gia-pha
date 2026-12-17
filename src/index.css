@@ -52,6 +52,10 @@
   .tree-dragging .org-card-zoom:hover { scale: 1; transition-delay: 0ms; }
 }
 .zoom-btn { width: 44px; height: 44px; }
+/* Đường kim vàng: vệt sáng chạy ngược lên Cụ Tổ */
+@keyframes gold-flow { to { stroke-dashoffset: -52; } }
+.gold-flow { animation: gold-flow 1.6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .gold-flow { animation: none; } }
 @media (hover: hover) and (pointer: fine) { .zoom-btn { width: 40px; height: 40px; } }
 
 /* Font hẹp cho chữ trong ô phả đồ khổ lớn (lệnh CL 011 lần 3, OFL) */

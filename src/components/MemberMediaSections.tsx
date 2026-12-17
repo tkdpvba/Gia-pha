@@ -22,7 +22,7 @@ interface Props {
   storiesAvailable: boolean;
   onUploadAvatar: (memberId: string, file: File) => Promise<void>;
   onRemoveAvatar: (memberId: string) => Promise<void>;
-  onAddPhotos: (memberId: string, files: File[], caption: string) => Promise<void>;
+  onAddPhotos: (memberId: string, files: File[], caption: string, kind?: 'photo' | 'grave') => Promise<void>;
   onUpdateCaption: (mediaId: string, caption: string) => Promise<void>;
   onDeleteMedia: (item: MemberMedia) => Promise<void>;
   onSaveStory: (params: {
@@ -48,6 +48,7 @@ export function MemberMediaSections(props: Props) {
   const isAdmin = role === 'admin';
   const avatar = media.find((x) => x.kind === 'avatar');
   const photos = media.filter((x) => x.kind === 'photo');
+  const graves = media.filter((x) => x.kind === 'grave');
 
   if (!mediaAvailable && !storiesAvailable) {
     if (!isAdmin) return null;
@@ -65,6 +66,7 @@ export function MemberMediaSections(props: Props) {
       {mediaAvailable && (
         <PhotoSection {...props} isAdmin={isAdmin} canEditAvatar={role !== 'guest'} avatar={avatar} photos={photos} />
       )}
+      {mediaAvailable && <GraveSection {...props} isAdmin={isAdmin} graves={graves} />}
       {storiesAvailable && <StorySection {...props} isAdmin={isAdmin} stories={stories} />}
     </>
   );
@@ -217,6 +219,121 @@ function PhotoSection({
         </div>
       )}
 
+      {lightbox && (
+        <Lightbox
+          photo={lightbox}
+          isAdmin={isAdmin}
+          busy={busy}
+          onClose={() => setLightbox(null)}
+          onSaveCaption={(text) =>
+            run(async () => {
+              await onUpdateCaption(lightbox.id, text);
+              setLightbox({ ...lightbox, caption: text });
+            })
+          }
+          onDelete={() =>
+            run(async () => {
+              await onDeleteMedia(lightbox);
+              setLightbox(null);
+            })
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+/** Ảnh mộ: lưới ảnh kind='grave'. Admin tải/sửa chú thích/xóa; thành viên chỉ xem.
+ *  Hiện khi đã có ảnh mộ hoặc là Admin (để Admin tải ảnh đầu tiên). */
+function GraveSection({
+  member,
+  isAdmin,
+  graves,
+  onAddPhotos,
+  onUpdateCaption,
+  onDeleteMedia,
+  showToast,
+}: Props & { isAdmin: boolean; graves: MemberMedia[] }) {
+  const [busy, setBusy] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [lightbox, setLightbox] = useState<MemberMedia | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  if (graves.length === 0 && !isAdmin) return null;
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (err: any) {
+      showToast(err?.message || 'Có lỗi xảy ra, vui lòng thử lại.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section>
+      <h3 className="flex items-center gap-1.5 font-bold text-stone-900 mb-2">
+        <Camera className="w-4 h-4" /> Ảnh mộ
+      </h3>
+      {graves.length === 0 ? (
+        <p className="text-stone-500 text-xs">Chưa có ảnh mộ. Bấm &quot;Thêm ảnh mộ&quot; để tải ảnh phần mộ của {member.ho_ten}.</p>
+      ) : (
+        <div className="grid grid-cols-3 gap-2">
+          {graves.map((photo) => (
+            <button
+              key={photo.id}
+              type="button"
+              onClick={() => setLightbox(photo)}
+              className="relative rounded-lg overflow-hidden border border-stone-200 aspect-square cursor-pointer"
+              title={photo.caption || 'Xem ảnh lớn'}
+            >
+              <img src={photo.url} alt={photo.caption || 'Ảnh mộ'} loading="lazy" className="w-full h-full object-cover" />
+              {photo.caption && (
+                <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[10px] px-1.5 py-0.5 truncate text-left">
+                  {photo.caption}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {isAdmin && (
+        <div className="mt-3 space-y-2">
+          <input
+            type="text"
+            value={caption}
+            onChange={(e) => setCaption(e.target.value)}
+            placeholder="Chú thích ảnh mộ (vd: Mộ ở nghĩa trang xã, chụp 2026)"
+            className="w-full px-3 py-2 border border-stone-300 rounded-lg text-xs"
+          />
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = '';
+              if (files.length > 0) {
+                void run(async () => {
+                  await onAddPhotos(member.id, files, caption, 'grave');
+                  setCaption('');
+                });
+              }
+            }}
+          />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+            className="px-3 py-1.5 rounded-lg bg-white border border-stone-300 hover:bg-stone-50 disabled:opacity-50 text-xs font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" /> {busy ? 'Đang tải ảnh…' : 'Thêm ảnh mộ'}
+          </button>
+        </div>
+      )}
       {lightbox && (
         <Lightbox
           photo={lightbox}

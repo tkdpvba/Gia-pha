@@ -7,7 +7,7 @@ import { isSpouseRole } from '../types/genealogy';
 import { POSTER_MM } from './posterLayout';
 import { ROW_GAPS, type RowLayout } from './posterRowLayout';
 import { POSTER_FONTS } from './posterFonts';
-import { drawPosterTitle, type PosterTextSettings } from './posterDraw';
+import { DIVIDER_STYLE, drawPosterTitle, roundedRectPath, type PosterTextSettings } from './posterDraw';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ctx = any;
@@ -29,18 +29,30 @@ export function drawRowPoster(
     ctx.font = `${weight} ${mm}px "${family}", "Be Vietnam Pro", sans-serif`;
   };
 
-  // Line gấp khúc vuông góc, vẽ trước ô.
-  ctx.lineCap = 'square';
+  // Line gấp khúc vuông góc, vẽ trước ô. Đầu nét tròn, nét mảnh hơn một chút và
+  // chấm tròn nhỏ ở chỗ rẽ nhánh (cha, và từng con trên thanh ngang) cho gọn, thoáng.
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   for (const line of layout.lines) {
     ctx.beginPath();
     for (const seg of line.segments) {
       ctx.moveTo(seg.x1, seg.y1);
       ctx.lineTo(seg.x2, seg.y2);
     }
-    ctx.lineWidth = ROW_GAPS.lineWidth;
+    ctx.lineWidth = ROW_GAPS.lineWidth * 0.9;
     ctx.strokeStyle = line.color;
     ctx.setLineDash(line.motherLink ? [4, 3] : []);
     ctx.stroke();
+    ctx.setLineDash([]);
+    if (line.childDropXs.length > 0) {
+      ctx.fillStyle = line.color;
+      const dotR = ROW_GAPS.lineWidth * 1.15;
+      for (const dx of [line.parentDropX, ...line.childDropXs]) {
+        ctx.beginPath();
+        ctx.arc(dx, line.busY, dotR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
   ctx.setLineDash([]);
 
@@ -52,7 +64,7 @@ export function drawRowPoster(
     ctx.strokeStyle = '#b91c1c';
     ctx.lineWidth = box.doi <= 4 ? 0.7 : 0.5;
     ctx.beginPath();
-    ctx.rect(box.x, box.y, box.w, box.h);
+    roundedRectPath(ctx, box.x, box.y, box.w, box.h, 1.2);
     ctx.fill();
     ctx.stroke();
     // Khối cột dọc: chia chiều cao theo nội dung từng người (không chia đều —
@@ -80,8 +92,8 @@ export function drawRowPoster(
       });
     }
     if (box.kind === 'block') {
-      ctx.strokeStyle = '#d6d3d1';
-      ctx.lineWidth = 0.35;
+      ctx.strokeStyle = DIVIDER_STYLE.color;
+      ctx.lineWidth = DIVIDER_STYLE.width;
       for (let i = 1; i < slotTops.length; i++) {
         const y = slotTops[i] - 1 * slotScale;
         ctx.beginPath();
@@ -97,8 +109,23 @@ export function drawRowPoster(
     const drawLines = (lines: typeof box.textLines, top: number, slotH: number) => {
       const totalH = lines.reduce((sum, l) => sum + l.fontMm * 1.25 + l.gapBeforeMm, 0);
       let cursor = top + Math.max(2, (slotH - totalH) / 2);
+      let lineIdx = 0;
       for (const line of lines) {
         cursor += line.gapBeforeMm;
+        // Vạch chia mảnh giữa chồng và từng người vợ trong cùng ô.
+        if (lineIdx > 0 && line.kind === 'wife' && line.gapBeforeMm > 0) {
+          const dy = cursor - line.gapBeforeMm / 2;
+          ctx.save();
+          ctx.strokeStyle = DIVIDER_STYLE.color;
+          ctx.lineWidth = DIVIDER_STYLE.width;
+          ctx.setLineDash(DIVIDER_STYLE.dash);
+          ctx.beginPath();
+          ctx.moveTo(box.x + 3, dy);
+          ctx.lineTo(box.x + box.w - 3, dy);
+          ctx.stroke();
+          ctx.restore();
+        }
+        lineIdx += 1;
         const person = byId.get(line.memberId);
         const color =
           line.kind === 'placeholder' ? '#e60000'

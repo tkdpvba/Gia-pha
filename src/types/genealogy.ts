@@ -26,6 +26,11 @@ export const CSV_COLUMNS = [
 
 export type CsvColumnKey = (typeof CSV_COLUMNS)[number];
 
+/** Cột bổ sung (12/2026): biệt danh, nơi an táng, link bản đồ. Không nằm trong 23 cột chuẩn:
+ *  CSV cũ không có các cột này vẫn nhập được; CSV xuất ra thêm chúng ở cuối. */
+export const EXTRA_COLUMNS = ['biet_danh', 'noi_an_tang', 'link_ban_do'] as const;
+export type ExtraColumnKey = (typeof EXTRA_COLUMNS)[number];
+
 export type VaiTro = 'xuat_dinh' | 'vo_dau' | 'con_gai' | 'con_re';
 
 /** Người đi theo chồng/vợ (không có bố trong họ): vợ/con dâu (nối chồng suất đinh)
@@ -74,6 +79,12 @@ export interface Member {
   chua_xac_minh: boolean;
   /** Mã mẹ (id_me): vợ của bố, hoặc mẹ con_gai trong trường hợp nối theo mẹ. Trống = chưa gán/chưa rõ. */
   id_me: string;
+  /** Biệt danh / tên thường gọi / hiệu (có thể trống). */
+  biet_danh?: string;
+  /** Nơi an táng (nghĩa trang, xứ đồng, địa danh…). */
+  noi_an_tang?: string;
+  /** Link bản đồ (Google Maps…) tới phần mộ. */
+  link_ban_do?: string;
   /** Mục 4: xác nhận cả họ. Khác chua_xac_minh (dấu "?" trên cây/in). */
   xac_nhan: XacNhanStatus;
   /** Admin đã duyệt da_xac_nhan (trống nếu chưa). */
@@ -161,7 +172,7 @@ export interface AppSettings {
 }
 
 /** Bản Nâng cấp: ảnh đại diện / ảnh tư liệu / ghi âm của một người (bảng member_media). */
-export type MemberMediaKind = 'avatar' | 'photo' | 'audio';
+export type MemberMediaKind = 'avatar' | 'photo' | 'audio' | 'grave';
 
 export interface MemberMedia {
   id: string;

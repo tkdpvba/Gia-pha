@@ -83,7 +83,7 @@ function extForBlob(blob: Blob, fallback: string): string {
  */
 export async function uploadMediaFile(
   memberId: string,
-  kind: 'avatar' | 'photo' | 'audio',
+  kind: 'avatar' | 'photo' | 'audio' | 'grave',
   blob: Blob,
 ): Promise<string> {
   if (!supabase) throw new Error('Chưa nối Supabase nên chưa tải được file.');

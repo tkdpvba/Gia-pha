@@ -5,6 +5,7 @@ import { loginEmailFor, missingLoginEmailVar } from '../lib/loginAccounts';
 import {
   AppSettings,
   CSV_COLUMNS,
+  EXTRA_COLUMNS,
   ChangeContext,
   ChangeSource,
   CsvColumnKey,
@@ -83,7 +84,7 @@ function normalizeMediaRow(row: any): MemberMedia {
   return {
     id: String(row.id ?? ''),
     member_id: String(row.member_id ?? ''),
-    kind: ['avatar', 'photo', 'audio'].includes(row.kind) ? row.kind : 'photo',
+    kind: ['avatar', 'photo', 'audio', 'grave'].includes(row.kind) ? row.kind : 'photo',
     url: String(row.url ?? ''),
     caption: String(row.caption ?? ''),
     created_at: String(row.created_at ?? ''),
@@ -126,6 +127,9 @@ function stripToDbMember(m: Member, ctx?: ChangeContext) {
     ghi_chu: m.ghi_chu ?? '',
     chua_xac_minh: m.chua_xac_minh === true,
     id_me: m.id_me ?? '',
+    biet_danh: m.biet_danh ?? '',
+    noi_an_tang: m.noi_an_tang ?? '',
+    link_ban_do: m.link_ban_do ?? '',
     // Mục 4: trạng thái xác nhận cả họ (chưa chạy migration thì đường ghi
     // tự bỏ 3 cột này như id_me — xem upsertMemberRowsToSupabase).
     xac_nhan: m.xac_nhan ?? 'chua',
@@ -239,6 +243,9 @@ function normalizeMemberRow(row: any): Member {
     ghi_chu: String(row.ghi_chu ?? '').trim(),
     chua_xac_minh: row.chua_xac_minh === true || row.chua_xac_minh === 1 || row.chua_xac_minh === '1',
     id_me: String(row.id_me ?? '').trim(),
+    biet_danh: String(row.biet_danh ?? '').trim(),
+    noi_an_tang: String(row.noi_an_tang ?? '').trim(),
+    link_ban_do: String(row.link_ban_do ?? '').trim(),
     xac_nhan: (['chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap'].includes(row.xac_nhan)
       ? row.xac_nhan
       : 'chua') as XacNhanStatus,
@@ -282,7 +289,8 @@ export function useGenealogyStore() {
         // fallback to bundled CSV
       }
     }
-    return bundledMembers;
+    // Có Supabase: chưa đăng nhập thì chưa có dữ liệu nào trong bộ nhớ (không nạp CSV mẫu).
+    return isSupabaseConfigured ? [] : bundledMembers;
   });
 
   const [requests, setRequests] = useState<PendingRequest[]>(() => {
@@ -310,8 +318,27 @@ export function useGenealogyStore() {
   });
 
   const [role, setRoleState] = useState<UserRole>('guest');
+  // false tới khi Supabase đọc xong phiên đăng nhập đã lưu (tránh nháy màn hình đăng nhập).
+  const [authReady, setAuthReady] = useState<boolean>(!isSupabaseConfigured);
 
   const [editTabUnlocked, setEditTabUnlocked] = useState<boolean>(false);
+  // Chế độ xây gia phả ban đầu của Admin: lưu thẳng, bỏ bảng So sánh và ô bắt buộc
+  // "người xác nhận". Chỉ là lựa chọn giao diện trên máy này (localStorage).
+  const [quickBuild, setQuickBuildState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gia-pha-quick-build') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setQuickBuild = useCallback((on: boolean) => {
+    setQuickBuildState(on);
+    try {
+      localStorage.setItem('gia-pha-quick-build', on ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, []);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>(
     isSupabaseConfigured ? 'connecting' : 'local'
@@ -397,7 +424,11 @@ export function useGenealogyStore() {
       setRoleState(r === 'admin' || r === 'member' ? r : 'guest');
       if (r !== 'admin') setEditTabUnlocked(false);
     };
-    supabase.auth.getSession().then(({ data }) => applySession(data.session));
+    supabase.auth
+      .getSession()
+      .then(({ data }) => applySession(data.session))
+      .catch(() => undefined)
+      .finally(() => setAuthReady(true));
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => applySession(session));
     return () => sub.subscription.unsubscribe();
   }, []);
@@ -441,6 +472,17 @@ export function useGenealogyStore() {
   // Supabase Initial Fetch + Real-time Subscriptions
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
+    if (!authReady) return;
+    // Chưa đăng nhập: máy chủ không trả dữ liệu (RLS) và app cũng không giữ dữ liệu nào.
+    if (role === 'guest') {
+      setMembers([]);
+      setRequests([]);
+      setMedia([]);
+      setStories([]);
+      setConfirmations([]);
+      setLoading(false);
+      return;
+    }
 
     let cancelled = false;
     let upgradeChannel: ReturnType<typeof supabase.channel> | null = null;
@@ -467,8 +509,8 @@ export function useGenealogyStore() {
           setMembers(membersRes.data.map(normalizeMemberRow));
           setSupabaseNeedsSeed(false);
         } else {
-          // Table exists on Supabase but hasn't been seeded yet
-          setMembers(bundledMembers);
+          // Bảng trống: bắt đầu một gia phả trắng (không tự hiện dữ liệu mẫu như dữ liệu thật).
+          setMembers([]);
           setSupabaseNeedsSeed(true);
         }
 
@@ -639,7 +681,7 @@ export function useGenealogyStore() {
       sb.removeChannel(channel);
       if (upgradeChannel) sb.removeChannel(upgradeChannel);
     };
-  }, [bundledMembers, showToast]);
+  }, [authReady, role, showToast]);
 
   const pushUndo = useCallback((label: string, snapshot: Member[]) => {
     setUndoStack((prev) => [
@@ -677,6 +719,18 @@ export function useGenealogyStore() {
           if (missingIdMeCol && chunk.some((r) => 'id_me' in r)) {
             chunk = chunk.map(({ id_me: _idMe, ...rest }) => rest);
             result.droppedIdMe = true;
+            continue;
+          }
+          if (
+            /biet_danh|noi_an_tang|link_ban_do/.test(error.message) &&
+            (error.code === 'PGRST204' || error.code === '42703' || /column|schema cache/i.test(error.message)) &&
+            chunk.some((r) => 'biet_danh' in r)
+          ) {
+            chunk = chunk.map((r) => {
+              const copy = { ...r };
+              for (const col of EXTRA_COLUMNS) delete copy[col];
+              return copy;
+            });
             continue;
           }
           if (isMissingConfirmationError(error) && chunk.some((r) => 'xac_nhan' in r)) {
@@ -1390,33 +1444,41 @@ export function useGenealogyStore() {
   const loginWithPassword = useCallback(
     async (password: string, asAdmin = false): Promise<UserRole | null> => {
       if (!supabase) return null;
-      const email = loginEmailFor(asAdmin);
-      if (!email) {
+      const pass = password.trim();
+      if (!pass) return null;
+      // Một ô mật khẩu duy nhất: thử tài khoản Admin trước, không khớp thì thử
+      // tài khoản Thành viên. Mật khẩu nào đúng thì vào đúng quyền đó.
+      // asAdmin=true (đường cũ): chỉ chấp nhận Admin.
+      const attempts = asAdmin ? [true] : [true, false];
+      let anyEmail = false;
+      for (const tryAdmin of attempts) {
+        const email = loginEmailFor(tryAdmin);
+        if (!email) continue;
+        anyEmail = true;
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
+        if (error || !data.user) continue;
+        const r = data.user.app_metadata?.role;
+        const gotRole: UserRole | null = r === 'admin' || r === 'member' ? r : null;
+        if (!gotRole || (tryAdmin && gotRole !== 'admin')) {
+          await supabase.auth.signOut();
+          continue;
+        }
+        setRole(gotRole);
         showToast(
-          `Chưa cấu hình ${missingLoginEmailVar(asAdmin)} (email tài khoản ${asAdmin ? 'Admin' : 'Thành viên'}) trong biến môi trường. Xem README bước 5.`,
+          gotRole === 'admin'
+            ? 'Đã đăng nhập quyền Quản trị viên (Admin).'
+            : 'Đã đăng nhập quyền Thành viên dòng họ.',
+          'success',
+        );
+        return gotRole;
+      }
+      if (!anyEmail) {
+        showToast(
+          `Chưa cấu hình ${missingLoginEmailVar(true)} / ${missingLoginEmailVar(false)} (email 2 tài khoản) trong biến môi trường. Xem README bước 5.`,
           'error',
         );
-        return null;
       }
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password: password.trim(),
-      });
-      if (error || !data.user) return null;
-      const r = data.user.app_metadata?.role;
-      const role: UserRole | null = r === 'admin' || r === 'member' ? r : null;
-      if (!role || (asAdmin && role !== 'admin')) {
-        await supabase.auth.signOut();
-        return null;
-      }
-      setRole(role);
-      showToast(
-        role === 'admin'
-          ? 'Đã đăng nhập quyền Quản trị viên (Admin).'
-          : 'Đã đăng nhập quyền Thành viên dòng họ.',
-        'success',
-      );
-      return role;
+      return null;
     },
     [setRole, showToast],
   );
@@ -1480,15 +1542,30 @@ export function useGenealogyStore() {
     [persistLocal, showToast],
   );
 
-  // Admin: đổi mật khẩu tài khoản Admin qua Supabase Auth (lệnh 004).
+  // Admin đặt lại mật khẩu cho tài khoản Admin hoặc Thành viên ngay trong app.
+  // Chạy qua RPC admin_set_password (security definer, chỉ Admin gọi được; xem
+  // supabase/migration-2026-12-17-nang-cap.sql). Không cần khóa dịch vụ nào trong app.
   const updatePasswords = useCallback(
-    async (newAdminPass: string) => {
+    async (target: 'admin' | 'member', newPass: string) => {
       if (role !== 'admin' || !supabase) throw new Error('Chỉ Admin đã đăng nhập mới đổi được mật khẩu.');
-      const pass = newAdminPass.trim();
-      if (pass.length < 6) throw new Error('Mật khẩu mới tối thiểu 6 ký tự.');
-      const { error } = await supabase.auth.updateUser({ password: pass });
-      if (error) throw new Error(`Không đổi được mật khẩu: ${error.message}`);
-      showToast('Đã đổi mật khẩu Admin thành công!', 'success');
+      const pass = newPass.trim();
+      if (pass.length < 8) throw new Error('Mật khẩu mới tối thiểu 8 ký tự.');
+      const { error } = await supabase.rpc('admin_set_password', {
+        p_target: target,
+        p_new_password: pass,
+      });
+      if (error) {
+        if (/admin_set_password/.test(error.message) && /could not find|does not exist|schema cache/i.test(error.message)) {
+          throw new Error(
+            'Chưa bật tính năng đổi mật khẩu: chạy file supabase/migration-2026-12-17-nang-cap.sql trong Supabase SQL Editor một lần.',
+          );
+        }
+        throw new Error(error.message);
+      }
+      showToast(
+        target === 'admin' ? 'Đã đổi mật khẩu Admin.' : 'Đã đổi mật khẩu Thành viên. Người đang dùng mật khẩu cũ sẽ bị đăng xuất.',
+        'success',
+      );
     },
     [role, showToast],
   );
@@ -2415,26 +2492,26 @@ export function useGenealogyStore() {
 
   /** Admin: tải nhiều ảnh tư liệu (nén 1600px), chú thích chung cho đợt tải. */
   const addPhotos = useCallback(
-    async (memberId: string, files: File[], caption: string) => {
+    async (memberId: string, files: File[], caption: string, kind: 'photo' | 'grave' = 'photo') => {
       const sb = requireMediaTables();
       const added: MemberMedia[] = [];
       for (const file of files) {
         const blob = await compressImage(file, 1600);
-        const url = await uploadMediaFile(memberId, 'photo', blob);
+        const url = await uploadMediaFile(memberId, kind, blob);
         const { data, error } = await sb
           .from('member_media')
-          .insert({ member_id: memberId, kind: 'photo', url, caption: caption.trim() })
+          .insert({ member_id: memberId, kind, url, caption: caption.trim() })
           .select('*')
           .single();
         if (error) {
           await deleteMediaFile(url);
-          throw new Error(`Không lưu được ảnh tư liệu: ${error.message}`);
+          throw new Error(`Không lưu được ảnh: ${error.message}`);
         }
         added.push(normalizeMediaRow(data));
       }
       const resolvedAdded = await resolveMediaUrls(added);
       setMedia((prev) => [...prev, ...resolvedAdded]);
-      showToast(`Đã thêm ${added.length} ảnh tư liệu.`, 'success');
+      showToast(kind === 'grave' ? `Đã thêm ${added.length} ảnh mộ.` : `Đã thêm ${added.length} ảnh tư liệu.`, 'success');
     },
     [requireMediaTables, showToast],
   );
@@ -2602,6 +2679,9 @@ export function useGenealogyStore() {
     recordExport,
     prepareProposedWithSpouseSync,
     commitComparedChanges,
+    authReady,
+    quickBuild,
+    setQuickBuild,
     submitPendingRequest,
     approvePendingRequest,
     rejectPendingRequest,

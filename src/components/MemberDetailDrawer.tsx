@@ -24,7 +24,7 @@ interface Props {
   avatarUrl?: string;
   onUploadAvatar?: (memberId: string, file: File) => Promise<void>;
   onRemoveAvatar?: (memberId: string) => Promise<void>;
-  onAddPhotos?: (memberId: string, files: File[], caption: string) => Promise<void>;
+  onAddPhotos?: (memberId: string, files: File[], caption: string, kind?: 'photo' | 'grave') => Promise<void>;
   onUpdateCaption?: (mediaId: string, caption: string) => Promise<void>;
   onDeleteMedia?: (item: MemberMedia) => Promise<void>;
   onSaveStory?: (params: {
@@ -268,6 +268,9 @@ export function MemberDetailDrawer({
             )}
             <div className="min-w-0">
               <h2 className="font-display font-bold text-xl leading-tight truncate">{member.ho_ten}</h2>
+              {member.biet_danh ? (
+                <p className="text-sm text-amber-100/90 truncate">Biệt danh: {member.biet_danh}</p>
+              ) : null}
               <p className="text-base text-white/85">
                 {VAI_TRO_LABELS[member.vai_tro]} • Đời {member.doi} •{' '}
                 {TRANG_THAI_LABELS[member.trang_thai]}
@@ -389,12 +392,29 @@ export function MemberDetailDrawer({
               <Info className="w-4 h-4" /> Thông tin chi tiết
             </h3>
             <div className="space-y-1.5">
+              {member.biet_danh ? <InfoItem label="Biệt danh" value={member.biet_danh} /> : null}
               <InfoItem label="Năm sinh" value={member.nam_sinh || '—'} />
               <InfoItem label="Ngày mất" value={member.ngay_mat || '—'} />
               <InfoItem
                 label="Ngày giỗ"
                 value={member.ngay_gio_am ? `${member.ngay_gio_am} (Âm lịch)` : '—'}
               />
+              {(member.noi_an_tang || member.link_ban_do) && (
+                <div className="flex gap-2 flex-wrap items-center">
+                  <span className="text-stone-500 shrink-0">Nơi an táng:</span>
+                  <span className="font-medium text-stone-900 break-words min-w-0">{member.noi_an_tang || '—'}</span>
+                  {/^https?:\/\//i.test(member.link_ban_do ?? '') && (
+                    <a
+                      href={member.link_ban_do}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold"
+                    >
+                      📍 Chỉ đường (bản đồ)
+                    </a>
+                  )}
+                </div>
+              )}
               <InfoItem label="Trạng thái" value={TRANG_THAI_LABELS[member.trang_thai]} />
               <InfoItem label="Vai trò" value={VAI_TRO_LABELS[member.vai_tro]} />
               <InfoItem label="Nghề nghiệp" value={member.nghe_nghiep || '—'} />

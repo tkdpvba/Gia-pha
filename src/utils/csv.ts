@@ -1,6 +1,7 @@
 import {
   CSV_COLUMNS,
   CsvColumnKey,
+  EXTRA_COLUMNS,
   GioiTinh,
   Member,
   PendingRequest,
@@ -71,6 +72,9 @@ export function parseCSVToMembers(content: string): {
   const colIdx = Object.fromEntries(
     CSV_COLUMNS.map((col) => [col, header.indexOf(col)]),
   ) as Record<CsvColumnKey, number>;
+  const extraIdx = Object.fromEntries(EXTRA_COLUMNS.map((col) => [col, header.indexOf(col)]));
+  const getExtra = (r: string[], k: (typeof EXTRA_COLUMNS)[number]) =>
+    extraIdx[k] >= 0 ? (r[extraIdx[k]] ?? '').trim() : '';
   const members: Member[] = [];
   const errors: string[] = [];
   const seen = new Set<string>();
@@ -132,6 +136,10 @@ export function parseCSVToMembers(content: string): {
       ghi_chu: get('ghi_chu'),
       chua_xac_minh: get('chua_xac_minh') === '1' || get('chua_xac_minh').toLowerCase() === 'true',
       id_me: get('id_me'),
+      // 3 cột bổ sung (biệt danh, nơi an táng, link bản đồ): file cũ không có thì để trống.
+      biet_danh: getExtra(r, 'biet_danh'),
+      noi_an_tang: getExtra(r, 'noi_an_tang'),
+      link_ban_do: getExtra(r, 'link_ban_do'),
       // CSV 23 cột không mang trạng thái xác nhận cả họ (mục 4) — mặc định
       // 'chua'; khi nhập file, app giữ nguyên trạng thái hiện tại theo ID.
       xac_nhan: 'chua',
@@ -163,10 +171,12 @@ function csvCell(value: string | number | boolean | null | undefined): string {
   return csvEscape(value as string | number);
 }
 
+const ALL_CSV_COLUMNS = [...CSV_COLUMNS, ...EXTRA_COLUMNS] as const;
+
 export function exportCSV(members: Member[], pendingRequests: PendingRequest[]): string {
-  const header = CSV_COLUMNS.join(',');
+  const header = ALL_CSV_COLUMNS.join(',');
   const rows = members.map((m) => {
-    const line = CSV_COLUMNS.map((col) => csvCell(m[col as keyof Member] as string | number | boolean));
+    const line = ALL_CSV_COLUMNS.map((col) => csvCell(m[col as keyof Member] as string | number | boolean));
     return line.join(',');
   });
   const pending = pendingRequests
@@ -281,11 +291,11 @@ export function parseExportFile(content: string): {
   return { members, pending, errors };
 }
 
-/** Serialize members to the 23-column CSV (UTF-8 BOM for Excel). */
+/** Serialize members to CSV: 23 cột chuẩn + 3 cột bổ sung cuối (UTF-8 BOM for Excel). */
 export function serializeMembersCsv(members: Member[]): string {
-  const header = CSV_COLUMNS.join(',');
+  const header = ALL_CSV_COLUMNS.join(',');
   const rows = members.map((m) => {
-    const line = CSV_COLUMNS.map((col) => csvCell(m[col as keyof Member] as string | number | boolean));
+    const line = ALL_CSV_COLUMNS.map((col) => csvCell(m[col as keyof Member] as string | number | boolean));
     return line.join(',');
   });
   return '\uFEFF' + [header, ...rows].join('\n');
