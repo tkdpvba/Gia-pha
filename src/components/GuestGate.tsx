@@ -211,7 +211,6 @@ function RegisterForm({
   const [confirm, setConfirm] = useState('');
   const [phone, setPhone] = useState('');
   const [relation, setRelation] = useState('');
-  const [front, setFront] = useState<File | null>(null);
   const [proof, setProof] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -230,8 +229,8 @@ function RegisterForm({
       if (password !== confirm) return setErr('Hai ô mật khẩu chưa giống nhau.');
     }
     if (phone.replace(/\D/g, '').length < 9) return setErr('Vui lòng nhập số điện thoại.');
-    if (!front) return setErr('Cần ảnh CCCD để Admin xác minh.');
-    if (!consent) return setErr('Cần đồng ý việc thu thập ảnh CCCD để tiếp tục.');
+    if (!proof) return setErr('Cần ảnh giấy tờ chứng minh để Admin xác minh.');
+    if (!consent) return setErr('Cần đồng ý việc thu thập ảnh giấy tờ để tiếp tục.');
 
     setBusy(true);
     onBusy(true);
@@ -242,7 +241,7 @@ function RegisterForm({
         userId = r.userId;
         if (!r.hasSession) {
           setNote(
-            'Máy chủ đang yêu cầu xác nhận email. Hãy mở email vừa nhận để xác nhận, rồi quay lại chọn "Đăng nhập bằng tài khoản riêng" để hoàn tất tải ảnh CCCD.',
+            'Máy chủ đang yêu cầu xác nhận email. Hãy mở email vừa nhận để xác nhận, rồi quay lại chọn "Đăng nhập bằng tài khoản riêng" để hoàn tất tải ảnh giấy tờ.',
           );
           return;
         }
@@ -250,10 +249,7 @@ function RegisterForm({
       await submitRegistration(
         userId,
         { fullName, phone, relation },
-        [
-          { kind: 'cccd' as const, file: front },
-          ...(proof ? [{ kind: 'giay-to' as const, file: proof }] : []),
-        ],
+        [{ kind: 'giay-to' as const, file: proof }],
       );
       // Thành công: GuestGate sẽ chuyển sang màn hình chờ duyệt khi onBusy(false).
     } catch (e2) {
@@ -268,9 +264,9 @@ function RegisterForm({
     <form onSubmit={submit} className="space-y-3 text-left">
       <h1 className="font-display font-bold text-xl text-red-900 text-center">Đăng ký thành viên</h1>
       <p className="text-sm text-stone-600 leading-relaxed text-center">
-        Nhập đúng <b>họ tên thật</b> và gửi ảnh CCCD và giấy tờ chứng minh người họ Phạm để trưởng họ xác minh. Duyệt xong bạn mới xem được gia phả.
+        Nhập đúng <b>họ tên thật</b> và gửi 1 ảnh giấy tờ chứng minh người họ Phạm để trưởng họ xác minh. Duyệt xong bạn mới xem được gia phả.
       </p>
-      <input className={inputCls} placeholder="Họ và tên thật (như trên CCCD) *" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+      <input className={inputCls} placeholder="Họ và tên thật (đúng như trên giấy tờ) *" value={fullName} onChange={(e) => setFullName(e.target.value)} />
       {existing ? (
         <div className="text-sm text-stone-600">Tài khoản: <b>{existing.email}</b></div>
       ) : (
@@ -282,17 +278,17 @@ function RegisterForm({
       )}
       <input className={inputCls} type="tel" inputMode="tel" placeholder="Số điện thoại *" value={phone} onChange={(e) => setPhone(e.target.value)} />
       <input className={inputCls} placeholder="Quan hệ trong họ (vd: con ông Phạm Văn A, đời 6)" value={relation} onChange={(e) => setRelation(e.target.value)} />
-      <ImagePick label="Ảnh CCCD (mặt có ảnh và họ tên)" required file={front} onChange={setFront} />
       <ImagePick
-        label="Giấy tờ chứng minh là người họ Phạm"
-        hint="Ví dụ: sổ hộ khẩu, giấy khai sinh, ảnh trang gia phả cũ có tên bố/ông của bạn."
+        label="Ảnh giấy tờ chứng minh là người họ Phạm"
+        required
+        hint="Chỉ cần 1 ảnh, có đúng họ tên thật của bạn. Ví dụ: CCCD, sổ hộ khẩu hoặc giấy khai sinh."
         file={proof}
         onChange={setProof}
       />
       <label className="flex items-start gap-2 text-xs text-stone-700 leading-relaxed cursor-pointer">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-4 h-4 accent-red-800 shrink-0" />
         <span>
-          Tôi đồng ý để Ban quản lý gia phả thu thập và lưu ảnh CCCD, giấy tờ của tôi <b>chỉ để xác minh danh tính và quan hệ họ Phạm</b>.
+          Tôi đồng ý để Ban quản lý gia phả thu thập và lưu ảnh giấy tờ của tôi <b>chỉ để xác minh danh tính và quan hệ họ Phạm</b>.
           Ảnh được lưu riêng tư, chỉ Admin có mật khẩu cấp 2 mới xem được.
         </span>
       </label>

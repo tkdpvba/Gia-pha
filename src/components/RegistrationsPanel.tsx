@@ -142,7 +142,7 @@ export function RegistrationsPanel() {
               <div>👨‍👩‍👧 {r.relation || '—'}</div>
               <div className="text-xs text-stone-500">Gửi lúc {fmtDate(r.created_at)}{r.decided_at ? ` • Xử lý lúc ${fmtDate(r.decided_at)}` : ''}</div>
               {r.status === 'rejected' && r.note && <div className="text-xs text-red-800">Ghi chú: {r.note}</div>}
-              {!r.consent_at && <div className="text-xs text-amber-800">Chưa ghi nhận đồng ý thu thập ảnh CCCD.</div>}
+              {!r.consent_at && <div className="text-xs text-amber-800">Chưa ghi nhận đồng ý thu thập ảnh giấy tờ.</div>}
             </div>
 
             <div className="flex flex-wrap gap-2 pt-1">
@@ -153,10 +153,10 @@ export function RegistrationsPanel() {
                   className={`${btn} bg-stone-800 hover:bg-stone-900 text-white`}
                   onClick={() => (unlocked ? void openImages(r) : setUnlockFor(r))}
                 >
-                  🔒 Xem CCCD & giấy tờ ({r.card_paths.length})
+                  🔒 Xem giấy tờ xác minh ({r.card_paths.length})
                 </button>
               ) : (
-                <span className="text-xs text-stone-500 self-center">Không có ảnh CCCD trong kho</span>
+                <span className="text-xs text-stone-500 self-center">Không có giấy tờ trong kho</span>
               )}
               {r.status === 'pending' && (
                 <>
@@ -228,7 +228,7 @@ export function RegistrationsPanel() {
           <div className="w-full max-w-3xl bg-white rounded-xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <div className="font-extrabold text-base text-stone-900">CCCD & giấy tờ — {viewer.reg.full_name}</div>
+                <div className="font-extrabold text-base text-stone-900">Giấy tờ xác minh — {viewer.reg.full_name}</div>
                 <div className="text-xs text-stone-500">
                   Tự khóa lúc {pin?.unlocked_until ? new Date(pin.unlocked_until).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '—'}. Đối chiếu họ tên với hồ sơ đăng ký.
                 </div>
@@ -258,9 +258,9 @@ export function RegistrationsPanel() {
                 type="button"
                 className={`${btn} bg-red-100 hover:bg-red-200 text-red-900`}
                 onClick={() => {
-                  if (!window.confirm('Xóa vĩnh viễn ảnh CCCD và giấy tờ của người này khỏi kho? Không thể khôi phục.')) return;
+                  if (!window.confirm('Xóa vĩnh viễn ảnh giấy tờ của người này khỏi kho? Không thể khôi phục.')) return;
                   const reg = viewer.reg;
-                  void act(reg.user_id, async () => { await deleteCardImages(reg.user_id, reg.card_paths); setViewer(null); }, 'Đã xóa ảnh CCCD và giấy tờ khỏi kho.');
+                  void act(reg.user_id, async () => { await deleteCardImages(reg.user_id, reg.card_paths); setViewer(null); }, 'Đã xóa ảnh giấy tờ khỏi kho.');
                 }}
               >
                 Xóa ảnh
@@ -298,7 +298,7 @@ function UnlockDialog({ onCancel, onUnlocked }: { onCancel: () => void; onUnlock
         }}
       >
         <div className="font-extrabold text-base text-red-900">🔒 Nhập mật khẩu cấp 2</div>
-        <p className="text-xs text-stone-600">Ảnh CCCD là thông tin nhạy cảm. Mở khóa có hiệu lực 10 phút.</p>
+        <p className="text-xs text-stone-600">Ảnh giấy tờ là thông tin nhạy cảm. Mở khóa có hiệu lực 10 phút.</p>
         <PasswordInput value={pw} onChange={setPw} placeholder="Mật khẩu cấp 2" autoFocus />
         {err && <div className="text-red-700 font-semibold text-sm">{err}</div>}
         <div className="flex gap-2">
@@ -346,10 +346,10 @@ function PinCard({ pin, onChanged, onViewerClose }: { pin: PinStatus | null; onC
 
   return (
     <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-2">
-      <div className="font-bold text-red-900 text-base">🔐 Mật khẩu cấp 2 (xem ảnh CCCD)</div>
+      <div className="font-bold text-red-900 text-base">🔐 Mật khẩu cấp 2 (xem giấy tờ xác minh)</div>
       {!pin.has_pin && (
         <p className="text-stone-600">
-          Chưa có. Hãy tạo mật khẩu cấp 2 <b>khác</b> mật khẩu Admin: không có nó thì kể cả Admin cũng không xem được ảnh CCCD.
+          Chưa có. Hãy tạo mật khẩu cấp 2 <b>khác</b> mật khẩu Admin: không có nó thì kể cả Admin cũng không xem được ảnh giấy tờ.
         </p>
       )}
       {pin.has_pin && (
@@ -358,7 +358,7 @@ function PinCard({ pin, onChanged, onViewerClose }: { pin: PinStatus | null; onC
             <>🔓 Đang mở khóa đến <b>{unlockedUntil.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</b>.{' '}
               <button type="button" className="underline text-red-800 font-semibold cursor-pointer" onClick={async () => { await lockCccd(); onViewerClose(); await onChanged(); }}>Khóa lại</button></>
           ) : (
-            <>🔒 Đang khóa. Bấm “Xem ảnh CCCD” ở hồ sơ để nhập mật khẩu cấp 2.</>
+            <>🔒 Đang khóa. Bấm “Xem giấy tờ xác minh” ở hồ sơ để nhập mật khẩu cấp 2.</>
           )}
           {pin.locked_until && <div className="text-red-700 font-semibold">Đang bị khóa tạm do nhập sai nhiều lần.</div>}
         </div>

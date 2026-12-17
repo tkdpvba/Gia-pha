@@ -83,11 +83,11 @@ export type ProofKind = 'cccd' | 'giay-to';
 /** Nhãn ảnh theo tên file (hồ sơ cũ đặt tên the-1 / the-2). */
 export function proofLabel(path: string): string {
   const name = path.split('/').pop() ?? '';
-  if (name.startsWith('giay-to') || name.startsWith('the-2')) return 'Giấy tờ chứng minh là người họ Phạm';
-  return 'CCCD';
+  if (name.startsWith('cccd') || name.startsWith('the-1')) return 'CCCD';
+  return 'Giấy tờ chứng minh là người họ Phạm';
 }
 
-/** Tải ảnh CCCD và giấy tờ chứng minh họ Phạm (đã nén) vào kyc/<uid>/ rồi lưu hồ sơ chờ duyệt. */
+/** Tải ảnh giấy tờ chứng minh họ Phạm (đã nén) vào kyc/<uid>/ rồi lưu hồ sơ chờ duyệt. */
 export async function submitRegistration(
   userId: string,
   input: RegistrationInput,
@@ -101,7 +101,7 @@ export async function submitRegistration(
     const { error } = await sb.storage
       .from(MEDIA_BUCKET)
       .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
-    if (error) throw new Error(`Không tải được ảnh CCCD: ${error.message}`);
+    if (error) throw new Error(`Không tải được ảnh giấy tờ: ${error.message}`);
     paths.push(path);
   }
   const existing = await getMyRegistration();
