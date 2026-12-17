@@ -111,40 +111,58 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block font-bold text-stone-700 mb-1">
-              Nhập mật khẩu:
-            </label>
-            <PasswordInput
-              value={password}
-              onChange={setPassword}
-              placeholder="Nhập mật khẩu..."
-              autoFocus
-            />
-            {err && <p className="text-red-700 font-semibold mt-1.5">{err}</p>}
-          </div>
+          {currentRole !== 'guest' ? (
+            <>
+              <p className="text-[11px] text-stone-600 bg-amber-50/70 p-3 rounded-xl border border-amber-200">
+                Bạn đã đăng nhập, không cần nhập thêm mật khẩu. Muốn đổi quyền (Thành viên ↔ Admin), bấm
+                “Đăng xuất” rồi đăng nhập lại bằng mật khẩu tương ứng.
+              </p>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Nhập mật khẩu:</label>
+                <PasswordInput
+                  value={password}
+                  onChange={setPassword}
+                  placeholder="Nhập mật khẩu..."
+                  autoFocus
+                />
+                {err && <p className="text-red-700 font-semibold mt-1.5">{err}</p>}
+              </div>
 
-          <p className="text-[11px] text-stone-600 bg-amber-50/70 p-3 rounded-xl border border-amber-200">
-            Chỉ cần một mật khẩu: mật khẩu Thành viên vào quyền Thành viên (xem, đề xuất, xác nhận),
-            mật khẩu Admin vào quyền Quản trị.
-          </p>
+              <p className="text-[11px] text-stone-600 bg-amber-50/70 p-3 rounded-xl border border-amber-200">
+                Chỉ cần một mật khẩu: mật khẩu Thành viên vào quyền Thành viên (xem, đề xuất, xác nhận),
+                mật khẩu Admin vào quyền Quản trị.
+              </p>
 
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
-            >
-              Đóng
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold cursor-pointer disabled:opacity-50"
-            >
-              {busy ? 'Đang đăng nhập…' : 'ĐĂNG NHẬP'}
-            </button>
-          </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {busy ? 'Đang đăng nhập…' : 'ĐĂNG NHẬP'}
+                </button>
+              </div>
+            </>
+          )}
         </form>
       </div>
     </div>
