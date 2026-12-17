@@ -2044,50 +2044,32 @@ revoke all on function public.admin_set_password(text, text) from public, anon;
 grant execute on function public.admin_set_password(text, text) to authenticated;
 
 -- =====================================================================
--- 17/12/2026 (bổ sung) — MẬT KHẨU CẤP 2 để Admin xem ảnh CCCD
+-- 17/12/2026 (bổ sung) — Quyền xem giấy tờ xác minh + thông báo email
 --
---  * Kiểm tra ở MÁY CHỦ (không phải chỉ giấu nút trên giao diện): ảnh trong
---    thư mục kyc/ của kho chỉ đọc/xóa được khi Admin vừa nhập đúng mật khẩu
---    cấp 2 (mở khóa 10 phút, tự khóa lại). Nhập sai 5 lần thì khóa 15 phút.
---  * Mật khẩu cấp 2 lưu dạng băm (bcrypt), tạo lần đầu ngay trong app.
---  * Quên mật khẩu cấp 2: chạy trong SQL Editor
---        delete from public.admin_secrets where key = 'cccd_pin';
---    rồi vào app tạo mật khẩu cấp 2 mới (ảnh CCCD không mất).
---  * Thành viên (kể cả tài khoản cá nhân đã duyệt) KHÔNG đọc được thư mục kyc/.
+--  * Thư mục kyc/ của kho ảnh: chủ hồ sơ đọc được ảnh của mình, Admin đã đăng nhập
+--    đọc/xóa được, Thành viên (kể cả tài khoản cá nhân đã duyệt) KHÔNG đọc được.
+--  * Bản trước có "mật khẩu cấp 2": đã bỏ. Các lệnh drop bên dưới dọn sạch nếu đã chạy bản cũ.
+--  * Cột notified_at: đánh dấu đã gửi email báo đăng ký mới cho Admin (chỉ máy chủ ghi,
+--    người dùng thường không sửa được, tránh bị gọi gửi email lặp lại).
 -- =====================================================================
 
 alter table public.member_registrations add column if not exists consent_at timestamptz;
+alter table public.member_registrations add column if not exists notified_at timestamptz;
 
-create table if not exists public.admin_secrets (
-  key text primary key,
-  value text not null default '',
-  failed_attempts integer not null default 0,
-  locked_until timestamptz,
-  updated_at timestamptz not null default now()
-);
-alter table public.admin_secrets enable row level security;
-revoke all on public.admin_secrets from anon, authenticated, public;
+-- Dọn bản "mật khẩu cấp 2" (nếu đã chạy trước đó).
+drop policy if exists "gia-pha-media kyc lock select" on storage.objects;
+drop policy if exists "gia-pha-media kyc lock update" on storage.objects;
+drop policy if exists "gia-pha-media kyc lock delete" on storage.objects;
+drop function if exists public.admin_lock_cccd();
+drop function if exists public.admin_unlock_cccd(text);
+drop function if exists public.admin_set_cccd_pin(text, text);
+drop function if exists public.cccd_pin_status();
+drop function if exists public.cccd_verify_pin(text);
+drop function if exists public.cccd_unlocked();
+drop table if exists public.cccd_unlocks;
+drop table if exists public.admin_secrets;
 
-create table if not exists public.cccd_unlocks (
-  user_id uuid primary key,
-  expires_at timestamptz not null
-);
-alter table public.cccd_unlocks enable row level security;
-revoke all on public.cccd_unlocks from anon, authenticated, public;
-
--- Admin đang trong thời gian mở khóa?
-create or replace function public.cccd_unlocked() returns boolean
-language sql stable security definer
-set search_path = public
-as $$
-  select public.current_role_name() = 'admin'
-     and exists (select 1 from public.cccd_unlocks u
-                 where u.user_id = auth.uid() and u.expires_at > now())
-$$;
-revoke all on function public.cccd_unlocked() from public, anon;
-grant execute on function public.cccd_unlocked() to authenticated;
-
--- Thành viên không đọc được thư mục kyc/ (chỉ chủ hồ sơ đọc lại ảnh của chính mình).
+-- Thành viên không đọc được thư mục kyc/ (Admin đọc/xóa nhờ policy "admin write" có sẵn).
 drop policy if exists "gia-pha-media read" on storage.objects;
 create policy "gia-pha-media read" on storage.objects
   for select to authenticated
@@ -2095,6 +2077,7 @@ create policy "gia-pha-media read" on storage.objects
          and public.current_role_name() in ('admin','member')
          and (storage.foldername(name))[1] is distinct from 'kyc');
 
+-- Chủ hồ sơ đọc lại thư mục kyc/<uid của mình>/ (cần để tải ảnh lên không bị từ chối).
 drop policy if exists "gia-pha-media kyc own select" on storage.objects;
 create policy "gia-pha-media kyc own select" on storage.objects
   for select to authenticated
@@ -2102,157 +2085,21 @@ create policy "gia-pha-media kyc own select" on storage.objects
          and (storage.foldername(name))[1] = 'kyc'
          and (storage.foldername(name))[2] = auth.uid()::text);
 
--- Khóa cứng (RESTRICTIVE = luôn phải thỏa thêm điều kiện này, bất kể policy khác):
--- đọc/sửa/xóa ảnh trong kyc/ chỉ khi Admin đã mở khóa bằng mật khẩu cấp 2
--- (riêng chủ hồ sơ vẫn đọc được thư mục của chính mình).
-drop policy if exists "gia-pha-media kyc lock select" on storage.objects;
-create policy "gia-pha-media kyc lock select" on storage.objects
-  as restrictive for select to authenticated
-  using (bucket_id <> 'gia-pha-media'
-         or (storage.foldername(name))[1] is distinct from 'kyc'
-         or (storage.foldername(name))[2] = auth.uid()::text
-         or public.cccd_unlocked());
-
-drop policy if exists "gia-pha-media kyc lock update" on storage.objects;
-create policy "gia-pha-media kyc lock update" on storage.objects
-  as restrictive for update to authenticated
-  using (bucket_id <> 'gia-pha-media'
-         or (storage.foldername(name))[1] is distinct from 'kyc'
-         or public.cccd_unlocked());
-
-drop policy if exists "gia-pha-media kyc lock delete" on storage.objects;
-create policy "gia-pha-media kyc lock delete" on storage.objects
-  as restrictive for delete to authenticated
-  using (bucket_id <> 'gia-pha-media'
-         or (storage.foldername(name))[1] is distinct from 'kyc'
-         or public.cccd_unlocked());
-
--- Kiểm tra mật khẩu cấp 2 + đếm số lần sai (chỉ các hàm bên dưới gọi, không cấp cho người dùng).
-create or replace function public.cccd_verify_pin(p_pin text) returns jsonb
-language plpgsql
-security definer
-set search_path = public, extensions
-as $$
-declare
-  v public.admin_secrets%rowtype;
-  v_fail integer;
+-- notified_at chỉ máy chủ (service role, không có auth.uid()) mới ghi được.
+create or replace function public.member_registrations_protect() returns trigger
+language plpgsql as $$
 begin
-  select * into v from public.admin_secrets where key = 'cccd_pin' for update;
-  if not found then
-    return jsonb_build_object('ok', false, 'code', 'no_pin', 'message', 'Chưa tạo mật khẩu cấp 2.');
-  end if;
-  if v.locked_until is not null and v.locked_until > now() then
-    return jsonb_build_object('ok', false, 'code', 'locked',
-      'message', format('Nhập sai nhiều lần. Thử lại sau %s phút.',
-                        greatest(1, ceil(extract(epoch from (v.locked_until - now())) / 60)::int)));
-  end if;
-  if v.value = extensions.crypt(coalesce(p_pin, ''), v.value) then
-    update public.admin_secrets set failed_attempts = 0, locked_until = null where key = 'cccd_pin';
-    return jsonb_build_object('ok', true);
-  end if;
-  v_fail := v.failed_attempts + 1;
-  if v_fail >= 5 then
-    update public.admin_secrets
-       set failed_attempts = 0, locked_until = now() + interval '15 minutes' where key = 'cccd_pin';
-    return jsonb_build_object('ok', false, 'code', 'locked',
-      'message', 'Sai 5 lần. Đã khóa 15 phút.');
-  end if;
-  update public.admin_secrets set failed_attempts = v_fail where key = 'cccd_pin';
-  return jsonb_build_object('ok', false, 'code', 'wrong',
-    'message', format('Sai mật khẩu cấp 2. Còn %s lần thử.', 5 - v_fail));
-end;
-$$;
-revoke all on function public.cccd_verify_pin(text) from public, anon, authenticated;
-
-create or replace function public.cccd_pin_status() returns jsonb
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if public.current_role_name() <> 'admin' then
-    raise exception 'Chỉ Admin';
-  end if;
-  return jsonb_build_object(
-    'has_pin', exists (select 1 from public.admin_secrets where key = 'cccd_pin'),
-    'unlocked_until', (select expires_at from public.cccd_unlocks
-                        where user_id = auth.uid() and expires_at > now()),
-    'locked_until', (select locked_until from public.admin_secrets
-                      where key = 'cccd_pin' and locked_until > now())
-  );
-end;
-$$;
-revoke all on function public.cccd_pin_status() from public, anon;
-grant execute on function public.cccd_pin_status() to authenticated;
-
--- Tạo lần đầu (p_old bỏ qua) hoặc đổi (phải đúng mật khẩu cũ).
-create or replace function public.admin_set_cccd_pin(p_old text, p_new text) returns jsonb
-language plpgsql
-security definer
-set search_path = public, extensions
-as $$
-declare
-  v_check jsonb;
-begin
-  if public.current_role_name() <> 'admin' then
-    raise exception 'Chỉ Admin';
-  end if;
-  if length(coalesce(p_new, '')) < 6 then
-    return jsonb_build_object('ok', false, 'code', 'short', 'message', 'Mật khẩu cấp 2 tối thiểu 6 ký tự.');
-  end if;
-  if exists (select 1 from public.admin_secrets where key = 'cccd_pin') then
-    v_check := public.cccd_verify_pin(p_old);
-    if not coalesce((v_check ->> 'ok')::boolean, false) then
-      return v_check;
+  if auth.uid() is not null then
+    if tg_op = 'INSERT' then
+      new.notified_at := null;
+    else
+      new.notified_at := old.notified_at;
     end if;
   end if;
-  insert into public.admin_secrets (key, value, failed_attempts, locked_until, updated_at)
-  values ('cccd_pin', extensions.crypt(p_new, extensions.gen_salt('bf')), 0, null, now())
-  on conflict (key) do update
-    set value = excluded.value, failed_attempts = 0, locked_until = null, updated_at = now();
-  delete from public.cccd_unlocks;
-  return jsonb_build_object('ok', true);
+  return new;
 end;
 $$;
-revoke all on function public.admin_set_cccd_pin(text, text) from public, anon;
-grant execute on function public.admin_set_cccd_pin(text, text) to authenticated;
-
-create or replace function public.admin_unlock_cccd(p_pin text) returns jsonb
-language plpgsql
-security definer
-set search_path = public, extensions
-as $$
-declare
-  v_check jsonb;
-  v_until timestamptz;
-begin
-  if public.current_role_name() <> 'admin' then
-    raise exception 'Chỉ Admin';
-  end if;
-  v_check := public.cccd_verify_pin(p_pin);
-  if not coalesce((v_check ->> 'ok')::boolean, false) then
-    return v_check;
-  end if;
-  v_until := now() + interval '10 minutes';
-  insert into public.cccd_unlocks (user_id, expires_at) values (auth.uid(), v_until)
-  on conflict (user_id) do update set expires_at = excluded.expires_at;
-  return jsonb_build_object('ok', true, 'unlocked_until', v_until);
-end;
-$$;
-revoke all on function public.admin_unlock_cccd(text) from public, anon;
-grant execute on function public.admin_unlock_cccd(text) to authenticated;
-
-create or replace function public.admin_lock_cccd() returns void
-language plpgsql
-security definer
-set search_path = public
-as $$
-begin
-  if public.current_role_name() <> 'admin' then
-    raise exception 'Chỉ Admin';
-  end if;
-  delete from public.cccd_unlocks where user_id = auth.uid();
-end;
-$$;
-revoke all on function public.admin_lock_cccd() from public, anon;
-grant execute on function public.admin_lock_cccd() to authenticated;
+drop trigger if exists member_registrations_protect_trg on public.member_registrations;
+create trigger member_registrations_protect_trg
+  before insert or update on public.member_registrations
+  for each row execute function public.member_registrations_protect();

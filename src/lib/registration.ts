@@ -3,9 +3,9 @@ import { MEDIA_BUCKET, compressImage } from '../utils/media';
 
 /**
  * Đăng ký thành viên có xác minh (tên thật + ảnh CCCD) và các thao tác Admin:
- * duyệt/từ chối/thu hồi, mật khẩu cấp 2 để xem ảnh CCCD.
+ * duyệt/từ chối/thu hồi, xem và xóa ảnh giấy tờ.
  * Phía máy chủ do supabase/migration-2026-12-17-dang-ky-thanh-vien.sql bảo vệ
- * (ảnh CCCD chỉ đọc được khi Admin đã mở khóa bằng mật khẩu cấp 2).
+ * (ảnh giấy tờ chỉ chủ hồ sơ và Admin đọc được; Thành viên thì không).
  */
 
 export type RegistrationStatus = 'pending' | 'approved' | 'rejected';
@@ -22,14 +22,6 @@ export interface Registration {
   created_at: string;
   decided_at: string | null;
   consent_at: string | null;
-}
-
-export interface PinStatus {
-  has_pin: boolean;
-  /** Thời điểm hết hạn mở khóa (null = đang khóa). */
-  unlocked_until: string | null;
-  /** Đang bị khóa do nhập sai nhiều lần tới thời điểm này. */
-  locked_until: string | null;
 }
 
 function client() {
@@ -116,6 +108,19 @@ export async function submitRegistration(
     ? await sb.from('member_registrations').update(row).eq('user_id', userId)
     : await sb.from('member_registrations').insert({ user_id: userId, ...row });
   if (res.error) throw new Error(`Không lưu được hồ sơ đăng ký: ${res.error.message}`);
+  void notifyAdminOfRegistration();
+}
+
+/** Báo email cho Admin có hồ sơ mới. Lỗi thì bỏ qua (Admin vẫn thấy hồ sơ trong app). */
+export async function notifyAdminOfRegistration(): Promise<void> {
+  try {
+    const { data } = await client().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    await fetch('/api/notify-registration', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+  } catch {
+    // bỏ qua
+  }
 }
 
 export async function getMyRegistration(): Promise<Registration | null> {
@@ -156,36 +161,7 @@ export async function revokeRegistration(userId: string, note: string): Promise<
   if (error) throw new Error(error.message);
 }
 
-export async function getPinStatus(): Promise<PinStatus> {
-  const { data, error } = await client().rpc('cccd_pin_status');
-  if (error) throw new Error(notMigrated(error.message));
-  return data as PinStatus;
-}
-
-interface PinResult {
-  ok: boolean;
-  message?: string;
-  unlocked_until?: string;
-}
-
-export async function setCccdPin(oldPin: string, newPin: string): Promise<PinResult> {
-  const { data, error } = await client().rpc('admin_set_cccd_pin', { p_old: oldPin, p_new: newPin });
-  if (error) throw new Error(notMigrated(error.message));
-  return data as PinResult;
-}
-
-export async function unlockCccd(pin: string): Promise<PinResult> {
-  const { data, error } = await client().rpc('admin_unlock_cccd', { p_pin: pin });
-  if (error) throw new Error(notMigrated(error.message));
-  return data as PinResult;
-}
-
-export async function lockCccd(): Promise<void> {
-  const { error } = await client().rpc('admin_lock_cccd');
-  if (error) throw new Error(error.message);
-}
-
-/** Link ký hạn 2 phút cho từng ảnh (chỉ lấy được khi đã mở khóa mật khẩu cấp 2). */
+/** Link ký hạn 2 phút cho từng ảnh (chỉ Admin lấy được). */
 export async function getCardUrls(paths: string[]): Promise<{ path: string; url: string }[]> {
   if (paths.length === 0) return [];
   const { data, error } = await client().storage.from(MEDIA_BUCKET).createSignedUrls(paths, 120);
@@ -193,26 +169,20 @@ export async function getCardUrls(paths: string[]): Promise<{ path: string; url:
   const items = (data ?? [])
     .filter((d) => d.signedUrl)
     .map((d) => ({ path: d.path ?? '', url: d.signedUrl ?? '' }));
-  if (items.length === 0) throw new Error('Chưa mở khóa hoặc ảnh không còn trong kho.');
+  if (items.length === 0) throw new Error('Ảnh không còn trong kho.');
   return items;
 }
 
-/** Xóa ảnh CCCD khỏi kho và xóa đường dẫn trong hồ sơ (cần đang mở khóa). */
+/** Xóa ảnh CCCD khỏi kho và xóa đường dẫn trong hồ sơ (chỉ Admin). */
 export async function deleteCardImages(userId: string, paths: string[]): Promise<void> {
   const sb = client();
   if (paths.length > 0) {
     const { data, error } = await sb.storage.from(MEDIA_BUCKET).remove(paths);
     if (error) throw new Error(error.message);
     if ((data ?? []).length < paths.length) {
-      throw new Error('Chưa xóa được hết ảnh (có thể đã hết thời gian mở khóa). Hãy nhập lại mật khẩu cấp 2.');
+      throw new Error('Chưa xóa được hết ảnh, hãy thử lại.');
     }
   }
   const { error: e2 } = await sb.from('member_registrations').update({ card_paths: [] }).eq('user_id', userId);
   if (e2) throw new Error(e2.message);
-}
-
-function notMigrated(msg: string): string {
-  return /function .* does not exist|could not find the function|schema cache/i.test(msg)
-    ? 'Chưa chạy file SQL mới (migration-2026-12-17-dang-ky-thanh-vien.sql) trong Supabase.'
-    : msg;
 }

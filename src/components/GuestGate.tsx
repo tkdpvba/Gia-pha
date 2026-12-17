@@ -289,7 +289,7 @@ function RegisterForm({
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 w-4 h-4 accent-red-800 shrink-0" />
         <span>
           Tôi đồng ý để Ban quản lý gia phả thu thập và lưu ảnh giấy tờ của tôi <b>chỉ để xác minh danh tính và quan hệ họ Phạm</b>.
-          Ảnh được lưu riêng tư, chỉ Admin có mật khẩu cấp 2 mới xem được.
+          Ảnh được lưu riêng tư, chỉ Admin xem được.
         </span>
       </label>
       {err && <p className="text-red-700 font-semibold text-sm">{err}</p>}

@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PasswordInput } from './PasswordInput';
 import {
-  PinStatus,
   Registration,
   decideRegistration,
   deleteCardImages,
   getCardUrls,
   proofLabel,
-  getPinStatus,
   listRegistrations,
-  lockCccd,
   revokeRegistration,
-  setCccdPin,
-  unlockCccd,
 } from '../lib/registration';
 
 const STATUS_LABEL: Record<Registration['status'], { text: string; cls: string }> = {
@@ -32,25 +26,18 @@ function fmtDate(iso: string | null): string {
 
 export function RegistrationsPanel() {
   const [regs, setRegs] = useState<Registration[]>([]);
-  const [pin, setPin] = useState<PinStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [busyId, setBusyId] = useState('');
-  // Hộp nhập mật khẩu cấp 2 để mở ảnh của hồ sơ nào.
-  const [unlockFor, setUnlockFor] = useState<Registration | null>(null);
   const [viewer, setViewer] = useState<{ reg: Registration; urls: { path: string; url: string }[] } | null>(null);
   const [rejectFor, setRejectFor] = useState<string>('');
   const [rejectNote, setRejectNote] = useState('');
 
-  const unlocked = Boolean(pin?.unlocked_until && new Date(pin.unlocked_until).getTime() > Date.now());
-
   const reload = useCallback(async () => {
     try {
       setErr('');
-      const [r, p] = await Promise.all([listRegistrations(), getPinStatus().catch((e: Error) => { setErr(e.message); return null; })]);
-      setRegs(r);
-      setPin(p);
+      setRegs(await listRegistrations());
     } catch (e) {
       setErr(
         e instanceof Error && /member_registrations|schema cache|does not exist/i.test(e.message)
@@ -63,20 +50,6 @@ export function RegistrationsPanel() {
   }, []);
 
   useEffect(() => { void reload(); }, [reload]);
-
-  // Hết hạn mở khóa thì tự đóng ảnh đang xem.
-  useEffect(() => {
-    const t = setInterval(() => {
-      setPin((p) => {
-        if (p?.unlocked_until && new Date(p.unlocked_until).getTime() <= Date.now()) {
-          setViewer(null);
-          return { ...p, unlocked_until: null };
-        }
-        return p;
-      });
-    }, 10_000);
-    return () => clearInterval(t);
-  }, []);
 
   const openImages = async (reg: Registration) => {
     setErr('');
@@ -113,8 +86,6 @@ export function RegistrationsPanel() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-4 text-sm">
-      <PinCard pin={pin} onChanged={reload} onViewerClose={() => setViewer(null)} />
-
       {err && <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 font-semibold">{err}</div>}
       {msg && <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold">{msg}</div>}
 
@@ -151,7 +122,7 @@ export function RegistrationsPanel() {
                   type="button"
                   disabled={busy}
                   className={`${btn} bg-stone-800 hover:bg-stone-900 text-white`}
-                  onClick={() => (unlocked ? void openImages(r) : setUnlockFor(r))}
+                  onClick={() => void openImages(r)}
                 >
                   🔒 Xem giấy tờ xác minh ({r.card_paths.length})
                 </button>
@@ -211,27 +182,13 @@ export function RegistrationsPanel() {
         );
       })}
 
-      {unlockFor && (
-        <UnlockDialog
-          onCancel={() => setUnlockFor(null)}
-          onUnlocked={async () => {
-            const reg = unlockFor;
-            setUnlockFor(null);
-            await reload();
-            await openImages(reg);
-          }}
-        />
-      )}
-
       {viewer && (
         <div className="fixed inset-0 z-[80] bg-black/80 flex flex-col items-center p-3 overflow-y-auto" role="dialog" aria-modal="true">
           <div className="w-full max-w-3xl bg-white rounded-xl p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <div className="font-extrabold text-base text-stone-900">Giấy tờ xác minh — {viewer.reg.full_name}</div>
-                <div className="text-xs text-stone-500">
-                  Tự khóa lúc {pin?.unlocked_until ? new Date(pin.unlocked_until).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '—'}. Đối chiếu họ tên với hồ sơ đăng ký.
-                </div>
+                <div className="text-xs text-stone-500">Đối chiếu họ tên trên giấy tờ với hồ sơ đăng ký.</div>
               </div>
               <button type="button" className={`${btn} bg-stone-200 hover:bg-stone-300 text-stone-800`} onClick={() => setViewer(null)}>Đóng</button>
             </div>
@@ -249,13 +206,6 @@ export function RegistrationsPanel() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                className={`${btn} bg-stone-800 hover:bg-stone-900 text-white`}
-                onClick={async () => { await lockCccd().catch(() => undefined); setViewer(null); await reload(); }}
-              >
-                Khóa lại ngay
-              </button>
-              <button
-                type="button"
                 className={`${btn} bg-red-100 hover:bg-red-200 text-red-900`}
                 onClick={() => {
                   if (!window.confirm('Xóa vĩnh viễn ảnh giấy tờ của người này khỏi kho? Không thể khôi phục.')) return;
@@ -269,116 +219,6 @@ export function RegistrationsPanel() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function UnlockDialog({ onCancel, onUnlocked }: { onCancel: () => void; onUnlocked: () => void | Promise<void> }) {
-  const [pw, setPw] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  return (
-    <div className="fixed inset-0 z-[85] bg-black/60 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-      <form
-        className="w-full max-w-sm bg-white rounded-xl p-5 space-y-3"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (busy) return;
-          setBusy(true);
-          setErr('');
-          try {
-            const r = await unlockCccd(pw);
-            if (r.ok) await onUnlocked();
-            else setErr(r.message ?? 'Sai mật khẩu cấp 2.');
-          } catch (e2) {
-            setErr(e2 instanceof Error ? e2.message : 'Không mở khóa được.');
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <div className="font-extrabold text-base text-red-900">🔒 Nhập mật khẩu cấp 2</div>
-        <p className="text-xs text-stone-600">Ảnh giấy tờ là thông tin nhạy cảm. Mở khóa có hiệu lực 10 phút.</p>
-        <PasswordInput value={pw} onChange={setPw} placeholder="Mật khẩu cấp 2" autoFocus />
-        {err && <div className="text-red-700 font-semibold text-sm">{err}</div>}
-        <div className="flex gap-2">
-          <button type="button" onClick={onCancel} className={`${btn} flex-1 py-2 bg-stone-200 text-stone-800`}>Hủy</button>
-          <button type="submit" disabled={busy || !pw} className={`${btn} flex-1 py-2 bg-red-800 hover:bg-red-900 text-white`}>
-            {busy ? 'Đang kiểm tra…' : 'Mở khóa'}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
-function PinCard({ pin, onChanged, onViewerClose }: { pin: PinStatus | null; onChanged: () => void | Promise<void>; onViewerClose: () => void }) {
-  const [oldPin, setOldPin] = useState('');
-  const [newPin, setNewPin] = useState('');
-  const [again, setAgain] = useState('');
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
-
-  if (!pin) return null;
-  const unlockedUntil = pin.unlocked_until && new Date(pin.unlocked_until).getTime() > Date.now() ? new Date(pin.unlocked_until) : null;
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setMsg('');
-    if (newPin.length < 6) return setMsg('Mật khẩu cấp 2 tối thiểu 6 ký tự.');
-    if (newPin !== again) return setMsg('Hai ô mật khẩu mới chưa giống nhau.');
-    setBusy(true);
-    try {
-      const r = await setCccdPin(oldPin, newPin);
-      if (r.ok) {
-        setMsg('✅ Đã lưu mật khẩu cấp 2.');
-        setOldPin(''); setNewPin(''); setAgain(''); setOpen(false);
-        onViewerClose();
-        await onChanged();
-      } else setMsg(`❌ ${r.message ?? 'Không lưu được.'}`);
-    } catch (e2) {
-      setMsg(`❌ ${e2 instanceof Error ? e2.message : 'Có lỗi.'}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-2">
-      <div className="font-bold text-red-900 text-base">🔐 Mật khẩu cấp 2 (xem giấy tờ xác minh)</div>
-      {!pin.has_pin && (
-        <p className="text-stone-600">
-          Chưa có. Hãy tạo mật khẩu cấp 2 <b>khác</b> mật khẩu Admin: không có nó thì kể cả Admin cũng không xem được ảnh giấy tờ.
-        </p>
-      )}
-      {pin.has_pin && (
-        <div className="text-stone-700">
-          {unlockedUntil ? (
-            <>🔓 Đang mở khóa đến <b>{unlockedUntil.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</b>.{' '}
-              <button type="button" className="underline text-red-800 font-semibold cursor-pointer" onClick={async () => { await lockCccd(); onViewerClose(); await onChanged(); }}>Khóa lại</button></>
-          ) : (
-            <>🔒 Đang khóa. Bấm “Xem giấy tờ xác minh” ở hồ sơ để nhập mật khẩu cấp 2.</>
-          )}
-          {pin.locked_until && <div className="text-red-700 font-semibold">Đang bị khóa tạm do nhập sai nhiều lần.</div>}
-        </div>
-      )}
-
-      {(open || !pin.has_pin) ? (
-        <form onSubmit={save} className="space-y-2">
-          {pin.has_pin && <PasswordInput value={oldPin} onChange={setOldPin} placeholder="Mật khẩu cấp 2 hiện tại" className="py-2" />}
-          <PasswordInput value={newPin} onChange={setNewPin} placeholder="Mật khẩu cấp 2 mới (tối thiểu 6 ký tự)" className="py-2" />
-          <PasswordInput value={again} onChange={setAgain} placeholder="Nhập lại mật khẩu cấp 2 mới" className="py-2" />
-          <p className="text-[11px] text-stone-500">Đừng gửi mật khẩu này vào nhóm chat. Quên thì phải đặt lại bằng SQL (xem hướng dẫn).</p>
-          <div className="flex gap-2">
-            <button type="submit" disabled={busy} className={`${btn} bg-red-800 hover:bg-red-900 text-white py-2`}>{busy ? 'Đang lưu…' : pin.has_pin ? 'Đổi mật khẩu cấp 2' : 'Tạo mật khẩu cấp 2'}</button>
-            {pin.has_pin && <button type="button" onClick={() => setOpen(false)} className={`${btn} bg-stone-200 text-stone-800 py-2`}>Hủy</button>}
-          </div>
-        </form>
-      ) : (
-        <button type="button" onClick={() => setOpen(true)} className="underline text-red-800 font-semibold text-xs cursor-pointer">Đổi mật khẩu cấp 2</button>
-      )}
-      {msg && <div className="font-semibold text-stone-800">{msg}</div>}
     </div>
   );
 }
