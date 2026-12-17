@@ -130,6 +130,7 @@ function stripToDbMember(m: Member, ctx?: ChangeContext) {
     biet_danh: m.biet_danh ?? '',
     noi_an_tang: m.noi_an_tang ?? '',
     link_ban_do: m.link_ban_do ?? '',
+    nguyen_quan: m.nguyen_quan ?? '',
     // Mục 4: trạng thái xác nhận cả họ (chưa chạy migration thì đường ghi
     // tự bỏ 3 cột này như id_me — xem upsertMemberRowsToSupabase).
     xac_nhan: m.xac_nhan ?? 'chua',
@@ -246,6 +247,7 @@ function normalizeMemberRow(row: any): Member {
     biet_danh: String(row.biet_danh ?? '').trim(),
     noi_an_tang: String(row.noi_an_tang ?? '').trim(),
     link_ban_do: String(row.link_ban_do ?? '').trim(),
+    nguyen_quan: String(row.nguyen_quan ?? '').trim(),
     xac_nhan: (['chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap'].includes(row.xac_nhan)
       ? row.xac_nhan
       : 'chua') as XacNhanStatus,
@@ -722,7 +724,7 @@ export function useGenealogyStore() {
             continue;
           }
           if (
-            /biet_danh|noi_an_tang|link_ban_do/.test(error.message) &&
+            /biet_danh|noi_an_tang|link_ban_do|nguyen_quan/.test(error.message) &&
             (error.code === 'PGRST204' || error.code === '42703' || /column|schema cache/i.test(error.message)) &&
             chunk.some((r) => 'biet_danh' in r)
           ) {

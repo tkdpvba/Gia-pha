@@ -12,6 +12,7 @@
 alter table public.members add column if not exists biet_danh text not null default '';
 alter table public.members add column if not exists noi_an_tang text not null default '';
 alter table public.members add column if not exists link_ban_do text not null default '';
+alter table public.members add column if not exists nguyen_quan text not null default '';
 
 alter table public.member_media drop constraint if exists member_media_kind_check;
 alter table public.member_media add constraint member_media_kind_check
@@ -202,7 +203,7 @@ begin
         trang_thai, nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong,
         nghe_nghiep, noi_cong_tac, hoc_vi, hoc_ham, giai_thuong,
         so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me,
-        biet_danh, noi_an_tang, link_ban_do,
+        biet_danh, noi_an_tang, link_ban_do, nguyen_quan,
         xac_nhan, xac_nhan_boi, xac_nhan_luc,
         last_changed_by, last_change_source, last_change_note,
         last_batch_id, last_request_id,
@@ -234,6 +235,7 @@ begin
         coalesce(r ->> 'biet_danh', ''),
         coalesce(r ->> 'noi_an_tang', ''),
         coalesce(r ->> 'link_ban_do', ''),
+        coalesce(r ->> 'nguyen_quan', ''),
         case when coalesce(r ->> 'xac_nhan', 'chua') in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')
              then r ->> 'xac_nhan' else 'chua' end,
         coalesce(r ->> 'xac_nhan_boi', ''),
@@ -285,6 +287,7 @@ begin
         biet_danh = case when r ? 'biet_danh' then coalesce(r ->> 'biet_danh', '') else biet_danh end,
         noi_an_tang = case when r ? 'noi_an_tang' then coalesce(r ->> 'noi_an_tang', '') else noi_an_tang end,
         link_ban_do = case when r ? 'link_ban_do' then coalesce(r ->> 'link_ban_do', '') else link_ban_do end,
+        nguyen_quan = case when r ? 'nguyen_quan' then coalesce(r ->> 'nguyen_quan', '') else nguyen_quan end,
         -- Mục 4: giữ trạng thái xác nhận app gửi kèm; app cũ không gửi
         -- 3 cột này thì giữ nguyên giá trị đang có (không xóa xác nhận).
         xac_nhan = case

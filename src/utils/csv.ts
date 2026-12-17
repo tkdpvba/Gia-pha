@@ -140,6 +140,7 @@ export function parseCSVToMembers(content: string): {
       biet_danh: getExtra(r, 'biet_danh'),
       noi_an_tang: getExtra(r, 'noi_an_tang'),
       link_ban_do: getExtra(r, 'link_ban_do'),
+      nguyen_quan: getExtra(r, 'nguyen_quan'),
       // CSV 23 cột không mang trạng thái xác nhận cả họ (mục 4) — mặc định
       // 'chua'; khi nhập file, app giữ nguyên trạng thái hiện tại theo ID.
       xac_nhan: 'chua',

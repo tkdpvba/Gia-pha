@@ -423,6 +423,7 @@ export function MemberDetailDrawer({
               <InfoItem label="Học hàm" value={member.hoc_ham || '—'} />
               <InfoItem label="Giải thưởng" value={member.giai_thuong || '—'} />
               <InfoItem label="Địa chỉ" value={member.dia_chi || '—'} />
+              <InfoItem label="Nguyên quán" value={member.nguyen_quan || '—'} />
               <InfoItem label="Số điện thoại" value={member.so_dien_thoai || '—'} />
               <InfoItem label="Thông tin nhà chồng" value={member.thong_tin_chong || '—'} />
               <InfoItem label="Ghi chú" value={member.ghi_chu || '—'} />

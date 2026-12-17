@@ -430,7 +430,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                 );
               }
 
-              return (
+              const plainInput = (
                 <div key={col} className={spanFull ? 'sm:col-span-3' : ''}>
                   <label className="block font-bold text-stone-700 mb-1">{label}</label>
                   <input
@@ -443,6 +443,26 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                   />
                 </div>
               );
+              if (col === 'dia_chi') {
+                return (
+                  <React.Fragment key={col}>
+                    {plainInput}
+                    <div className="sm:col-span-3">
+                      <label className="block font-bold text-stone-700 mb-1">Nguyên quán</label>
+                      <input
+                        type="text"
+                        value={draft.nguyen_quan ?? ''}
+                        placeholder="vd: xã A, huyện B, tỉnh C"
+                        onChange={(e) =>
+                          setDraft((prev) => (prev ? { ...prev, nguyen_quan: e.target.value } : prev))
+                        }
+                        className="w-full px-2.5 py-1.5 border rounded-lg bg-white border-stone-300"
+                      />
+                    </div>
+                  </React.Fragment>
+                );
+              }
+              return plainInput;
             })}
             {(
               [
