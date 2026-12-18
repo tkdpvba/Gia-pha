@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PasswordInput } from './PasswordInput';
+import { LandingPage } from './LandingPage';
 import {
   Registration,
   getMyRegistration,
@@ -21,9 +22,16 @@ const inputCls =
 const btnCls =
   'w-full py-3 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-50 text-white font-extrabold text-base tracking-wide shadow cursor-pointer transition';
 
-function Shell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
+function Shell({ children, wide, onHome }: { children: React.ReactNode; wide?: boolean; onHome?: () => void }) {
   return (
     <div className="min-h-dvh w-screen flex flex-col items-center justify-center overflow-y-auto bg-[#f7ead0] text-stone-900 px-4 py-6">
+      {onHome && (
+        <div className="w-full max-w-xl mb-2">
+          <button type="button" onClick={onHome} className="text-sm font-semibold text-red-800 cursor-pointer">
+            ← Trang chủ
+          </button>
+        </div>
+      )}
       <div className="relative w-full max-w-xl">
         <img
           src="/images/ui-title-banner.png"
@@ -43,7 +51,7 @@ function Shell({ children, wide }: { children: React.ReactNode; wide?: boolean }
 /** Cổng cho người chưa vào được: đăng nhập, đăng ký thành viên, hoặc chờ Admin duyệt. */
 export function GuestGate(props: Props) {
   const { sessionUser, loginWithPassword, loginWithEmail } = props;
-  const [mode, setMode] = useState<'login' | 'email' | 'register'>('login');
+  const [mode, setMode] = useState<'landing' | 'login' | 'email' | 'register'>('landing');
   const [regBusy, setRegBusy] = useState(false);
 
   // Đã có phiên nhưng chưa được cấp quyền -> màn hình chờ duyệt (trừ lúc đang nộp hồ sơ).
@@ -51,16 +59,20 @@ export function GuestGate(props: Props) {
     return <PendingScreen {...props} sessionUser={sessionUser} />;
   }
 
+  if (mode === 'landing') {
+    return <LandingPage onLogin={() => setMode('login')} onRegister={() => setMode('register')} />;
+  }
+
   if (mode === 'register') {
     return (
-      <Shell wide>
+      <Shell wide onHome={() => setMode('landing')}>
         <RegisterForm existing={sessionUser} onBusy={setRegBusy} onBack={() => setMode('login')} />
       </Shell>
     );
   }
 
   return (
-    <Shell>
+    <Shell onHome={() => setMode('landing')}>
       <LoginForm
         useEmail={mode === 'email'}
         onToggleEmail={() => setMode(mode === 'email' ? 'login' : 'email')}

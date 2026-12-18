@@ -71,3 +71,8 @@
   font-weight: 600;
   font-display: swap;
 }
+
+/* Trang chào khách: các khối hiện dần khi mở */
+@keyframes landing-fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.landing-fade { animation: landing-fade-up 520ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .landing-fade { animation: none; } }
